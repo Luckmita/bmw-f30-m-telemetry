@@ -1,0 +1,1690 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BMW M Telemetry — OEM Segmentado (F30 N20 8.8&quot; + S25+)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #07090C;
+      --foreground: #E6EDF3;
+      --card: #10141A;
+      --border: #1E252E;
+      --muted-foreground: #8B98A5;
+    }
+    .m-stripes {
+      background: linear-gradient(108deg, #008AC9 0% 33.3%, #003D78 33.3% 66.6%, #E22718 66.6% 100%);
+    }
+    .carbon-bg {
+      background-color: #0B0D10;
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,0.025) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.025) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.025) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.025) 75%);
+      background-size: 8px 8px;
+      background-position: 0 0, 0 4px, 4px -4px, -4px 0;
+    }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .skew-logo { transform: skewX(-16deg); }
+    .seg-bar {
+      display: flex;
+      gap: 3px;
+      width: 100%;
+    }
+    .seg-bar .seg {
+      flex: 1;
+      height: 100%;
+      transform: skewX(-14deg);
+      border-radius: 1px;
+      transition: background-color 80ms linear;
+    }
+    #huStageWrap {
+      width: 100%;
+      position: relative;
+      overflow: hidden;
+      border-radius: 6px;
+    }
+    #huScreen {
+      width: 1280px;
+      height: 480px;
+      transform-origin: top left;
+      position: absolute;
+      top: 0;
+      left: 0;
+      color: #E6EDF3;
+      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+    }
+    @keyframes pulseThermal {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    .pulse-cold { animation: pulseThermal 2.2s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased p-3 sm:p-5">
+  <div class="max-w-6xl mx-auto space-y-4">
+
+    <!-- Cabeçalho -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div>
+        <div class="flex items-center gap-3">
+          <div class="flex items-center gap-1 skew-logo shrink-0" aria-hidden="true">
+            <span class="block w-2 h-5 bg-[#008AC9] rounded-[1px]"></span>
+            <span class="block w-2 h-5 bg-[#003D78] rounded-[1px]"></span>
+            <span class="block w-2 h-5 bg-[#E22718] rounded-[1px]"></span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-black tracking-tight">M Telemetry — Estilo Segmentado OEM</h1>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)] mt-0.5">
+          BMW 320i M Sport 2018 (F30 · N20 2.0T · ZF8 · 1280×480) — 3 Páginas em Tela Cheia + Diagnóstico &amp; Saúde N20
+        </p>
+      </div>
+      <div id="topStatusPill" class="flex items-center gap-2 text-xs px-3 py-1.5 rounded-full bg-[var(--card)] border border-[var(--border)]">
+        <span id="topStatusDot" class="w-2 h-2 rounded-full bg-[#22C55E]"></span>
+        <span id="topStatusMain" class="font-medium">Spotify Tocando</span>
+        <span id="topStatusSub" class="text-[var(--muted-foreground)]">· ZERO AudioFocus</span>
+      </div>
+    </div>
+
+    <!-- Barra de Abas -->
+    <div class="flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1" role="tablist">
+      <button data-tab="full1" class="tab-btn px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition cursor-pointer">
+        1. Tela Cheia · Performance
+      </button>
+      <button data-tab="full2" class="tab-btn px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition cursor-pointer">
+        2. Tela Cheia · Chassi &amp; Motor
+      </button>
+      <button data-tab="full3" class="tab-btn px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition cursor-pointer">
+        3. Tela Cheia · Diagnóstico
+      </button>
+      <button data-tab="card" class="tab-btn px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition cursor-pointer">
+        4. Card Coolwalk
+      </button>
+      <button data-tab="split" class="tab-btn px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition cursor-pointer">
+        5. Split-Screen (AA / iDrive)
+      </button>
+      <button data-tab="phone" class="tab-btn px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold border transition cursor-pointer">
+        6. App Samsung S25+
+      </button>
+    </div>
+
+    <!-- Painel de Controles -->
+    <div class="bg-[var(--card)] border border-[var(--border)] rounded-lg p-3.5 space-y-3">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-center">
+        <div class="md:col-span-4 space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <label for="throttle" class="font-medium text-[var(--muted-foreground)]">Acelerador / Carga N20</label>
+            <span id="throttleLabel" class="font-mono font-bold tabular">52%</span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <input id="throttle" type="range" min="0" max="100" value="52" class="w-full accent-[#008AC9] cursor-pointer" />
+            <button id="autoBtn" type="button" class="shrink-0 px-3 py-1.5 rounded text-xs font-semibold border border-[var(--border)] bg-[var(--background)] hover:border-[#008AC9] transition cursor-pointer">
+              Auto
+            </button>
+          </div>
+        </div>
+        <div class="md:col-span-3 flex flex-wrap items-center gap-1.5">
+          <span class="text-xs text-[var(--muted-foreground)] w-full">Perfil N20:</span>
+          <button data-profile="stock" type="button" class="prof-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">Stock 184</button>
+          <button data-profile="stage1" type="button" class="prof-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">Stage 1 260</button>
+        </div>
+        <div class="md:col-span-2 flex flex-wrap items-center gap-1.5">
+          <span class="text-xs text-[var(--muted-foreground)] w-full">Óleo N20:</span>
+          <button data-temp="cold" type="button" class="temp-btn px-2 py-1 rounded text-xs font-semibold border transition cursor-pointer">64°C</button>
+          <button data-temp="ideal" type="button" class="temp-btn px-2 py-1 rounded text-xs font-semibold border transition cursor-pointer">98°C</button>
+        </div>
+        <div class="md:col-span-3 flex flex-wrap items-center gap-1.5 md:justify-end">
+          <span class="text-xs text-[var(--muted-foreground)] w-full md:text-right">Sistema de Pneus:</span>
+          <button data-tpms="rdc" type="button" class="tpms-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">RDC (psi+°C)</button>
+          <button data-tpms="rpa" type="button" class="tpms-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">RPA (ABS)</button>
+        </div>
+      </div>
+
+      <div class="pt-2.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-[var(--muted-foreground)] font-medium">Operação IHM:</span>
+          <button data-host="aa" type="button" class="host-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">Com Android Auto (1208×480)</button>
+          <button data-host="native" type="button" class="host-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">IHM Nativa · Sem Celular (1280×480)</button>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-[var(--muted-foreground)] font-medium">Luz:</span>
+          <button data-dim="day" type="button" class="dim-btn px-2 py-1 rounded text-xs font-semibold border transition cursor-pointer">Dia 100%</button>
+          <button data-dim="night" type="button" class="dim-btn px-2 py-1 rounded text-xs font-semibold border transition cursor-pointer">Noite 72%</button>
+          <span class="text-xs text-[var(--muted-foreground)] font-medium ml-1">Flex:</span>
+          <button data-fuel="gas" type="button" class="fuel-btn px-2 py-1 rounded text-xs font-semibold border transition cursor-pointer">GAS</button>
+          <button data-fuel="eta" type="button" class="fuel-btn px-2 py-1 rounded text-xs font-semibold border transition cursor-pointer">ETA</button>
+          <span class="text-xs text-[var(--muted-foreground)] font-medium ml-1">Saúde:</span>
+          <button data-diag="ok" type="button" class="diag-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">OK (96%)</button>
+          <button data-diag="warn" type="button" class="diag-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">Simular Alertas</button>
+        </div>
+      </div>
+
+      <div class="pt-2.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2.5">
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs text-[var(--muted-foreground)] font-medium">Fase N20 (Auto):</span>
+          <button data-phase="active" type="button" class="phase-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">Normal (Ativo)</button>
+          <button data-phase="warmup" type="button" class="phase-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">Aquecendo (Frio)</button>
+          <button data-phase="cooldown" type="button" class="phase-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">Cool-Down em P (45s)</button>
+          <button data-phase="ready" type="button" class="phase-btn px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer">OK Desligar</button>
+        </div>
+        <span class="text-xs text-[var(--muted-foreground)]">Prioridade absoluta: <strong>Ré (R) / PDC</strong> oculta na hora</span>
+      </div>
+
+      <div class="pt-3 border-t border-[var(--border)] grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <button data-dmode="eco" type="button" class="dmode-card relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] px-3 py-2 flex items-center justify-between transition cursor-pointer text-left">
+          <span class="absolute left-0 top-0 bottom-0 w-1.5 bg-[#008AC9]"></span>
+          <span class="pl-1.5 leading-tight"><span class="block text-xs font-black tracking-widest text-[#E6EDF3]">ECO PRO</span><span class="block text-xs text-[#8B98A5] font-mono">EFFICIENCY</span></span>
+          <span class="flex items-center gap-[3px] skew-logo"><span class="w-[5px] h-3.5 rounded-[1px] bg-[#008AC9]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#252D38]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#252D38]"></span></span>
+        </button>
+        <button data-dmode="comfort" type="button" class="dmode-card relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] px-3 py-2 flex items-center justify-between transition cursor-pointer text-left">
+          <span class="absolute left-0 top-0 bottom-0 w-1.5 bg-[#5B8EC9]"></span>
+          <span class="pl-1.5 leading-tight"><span class="block text-xs font-black tracking-widest text-[#E6EDF3]">COMFORT</span><span class="block text-xs text-[#8B98A5] font-mono">BALANCED</span></span>
+          <span class="flex items-center gap-[3px] skew-logo"><span class="w-[5px] h-3.5 rounded-[1px] bg-[#5B8EC9]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#003D78]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#252D38]"></span></span>
+        </button>
+        <button data-dmode="sport" type="button" class="dmode-card relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] px-3 py-2 flex items-center justify-between transition cursor-pointer text-left">
+          <span class="absolute left-0 top-0 bottom-0 w-1.5 bg-[#E22718]"></span>
+          <span class="pl-1.5 leading-tight"><span class="block text-xs font-black tracking-widest text-[#E6EDF3]">SPORT</span><span class="block text-xs text-[#8B98A5] font-mono">DYNAMIC</span></span>
+          <span class="flex items-center gap-[3px] skew-logo"><span class="w-[5px] h-3.5 rounded-[1px] bg-[#E22718]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#E22718]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#E22718]"></span></span>
+        </button>
+        <button data-dmode="sportplus" type="button" class="dmode-card relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] px-3 py-2 flex items-center justify-between transition cursor-pointer text-left">
+          <span class="absolute left-0 top-0 bottom-0 w-2 flex"><span class="w-1/3 h-full bg-[#008AC9]"></span><span class="w-1/3 h-full bg-[#003D78]"></span><span class="w-1/3 h-full bg-[#E22718]"></span></span>
+          <span class="pl-2 leading-tight"><span class="block text-xs font-black tracking-widest text-[#E6EDF3]">SPORT+</span><span class="block text-xs text-[#8B98A5] font-mono">DSC MDM</span></span>
+          <span class="flex items-center gap-[3px] skew-logo"><span class="w-[5px] h-3.5 rounded-[1px] bg-[#008AC9]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#003D78]"></span><span class="w-[5px] h-3.5 rounded-[1px] bg-[#E22718]"></span></span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Moldura Proporcional Real 1280x480 -->
+    <div id="huContainer" class="bg-[var(--card)] border border-[var(--border)] rounded-xl p-3 sm:p-4 space-y-2.5">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--muted-foreground)]">
+        <span id="huTitle" class="font-medium text-[var(--foreground)]">Tela BMW 8.8&quot; — 1280×480</span>
+        <span id="huScaleBadge" class="font-mono">1280×480 · 192 DPI</span>
+      </div>
+
+      <div id="huStageWrap" class="border border-[#1E252E]">
+        <div id="huScreen" class="carbon-bg flex select-none">
+
+          <!-- Rail Lateral Android Auto (72px reais) -->
+          <div id="aaRail" class="w-[72px] shrink-0 bg-[#0D1014] border-r border-[#1E252E] flex flex-col items-center justify-between py-5">
+            <div class="text-[18px] font-bold tabular text-[#D3E4F2]">03:27</div>
+            <div class="flex flex-col items-center gap-5">
+              <button id="railWaze" type="button" class="w-12 h-12 rounded-full bg-[#1E252E] border-2 border-[#008AC9] flex items-center justify-center text-[20px] font-bold cursor-pointer" title="Voltar ao Waze">W</button>
+              <div class="w-12 h-12 rounded-full bg-[#1A2A20] border-2 border-[#22C55E] flex items-center justify-center text-[20px] font-bold" style="color:#22C55E;" title="Spotify tocando">S</div>
+              <button id="railM" type="button" class="w-12 h-12 rounded-[6px] m-stripes flex items-center justify-center text-[21px] font-black cursor-pointer ring-2 ring-[#E6EDF3]" style="color:#FFFFFF;" title="Cockpit M Tela Cheia">M</button>
+            </div>
+            <div class="w-11 h-11 rounded-full bg-[#1E252E] flex items-center justify-center text-[18px]" style="color:#D3E4F2;">●</div>
+          </div>
+
+          <!-- ========================= TELA CHEIA M COCKPIT (3 PÁGINAS — 1208×480) ========================= -->
+          <div id="fullCockpitArea" class="flex-1 flex flex-col p-3 gap-2.5 relative overflow-hidden">
+            <div class="h-[5px] w-full m-stripes absolute top-0 left-0"></div>
+
+            <!-- Barra Superior Unificada (46px) -->
+            <div class="h-[46px] shrink-0 flex items-center justify-between gap-2 px-1.5 pt-0.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="flex items-center gap-[3px] skew-logo shrink-0">
+                  <span class="block w-[7px] h-[24px] bg-[#008AC9] rounded-[1px]"></span>
+                  <span class="block w-[7px] h-[24px] bg-[#003D78] rounded-[1px]"></span>
+                  <span class="block w-[7px] h-[24px] bg-[#E22718] rounded-[1px]"></span>
+                </div>
+                <span class="text-[20px] font-black tracking-tight whitespace-nowrap">M TELEMETRY</span>
+                <span class="text-[12px] font-mono px-2 py-0.5 rounded bg-[#12161B] border border-[#1E252E] whitespace-nowrap" style="color:#8B98A5;">F30 · <strong id="topProfile" style="color:#D3E4F2;">N20 STOCK</strong></span>
+                <div id="topDriveCard" class="relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] h-[34px] pl-3 pr-2.5 flex items-center gap-2 shrink-0">
+                  <div id="topDriveBlade" class="absolute left-0 top-0 bottom-0 w-[6px] flex"></div>
+                  <span id="topDriveName" class="text-[13px] font-black tracking-[0.08em] whitespace-nowrap">SPORT+</span>
+                  <span id="topDriveSub" class="text-[12px] font-mono whitespace-nowrap" style="color:#8B98A5;">DSC MDM</span>
+                  <div id="topDriveSegs" class="flex items-center gap-[3px] skew-logo"></div>
+                </div>
+              </div>
+
+              <!-- Seletor de Página 1 / 2 / 3 + Retorno ao Mapa -->
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button id="btnPage1" type="button" class="px-2.5 py-1.5 rounded-[4px] text-[12px] font-black tracking-wider border whitespace-nowrap cursor-pointer">1 · PERFORMANCE</button>
+                <button id="btnPage2" type="button" class="px-2.5 py-1.5 rounded-[4px] text-[12px] font-black tracking-wider border whitespace-nowrap cursor-pointer">2 · CHASSI &amp; MOTOR</button>
+                <button id="btnPage3" type="button" class="px-2.5 py-1.5 rounded-[4px] text-[12px] font-black tracking-wider border whitespace-nowrap cursor-pointer">3 · DIAGNÓSTICO</button>
+                <button id="huJumpBtn" type="button" data-jump="card" class="jump-btn px-2.5 py-1.5 rounded-[4px] bg-[#12161B] border border-[#1E252E] text-[12px] font-bold whitespace-nowrap cursor-pointer" style="color:#D3E4F2;">← Mapa</button>
+              </div>
+            </div>
+
+            <!-- ============ PÁGINA 1: PERFORMANCE (Estilo Print 1 + Arco Boost Print 2) ============ -->
+            <div id="cockpitPage1" class="flex-1 grid grid-cols-12 gap-3 min-h-0">
+
+              <!-- Esquerda (7 cols): RPM Giant + ZF8 + km/h + Potência + Torque (todos segmentados OEM) -->
+              <div class="col-span-7 rounded-[6px] bg-[#12161B] border border-[#1E252E] px-5 py-4 flex flex-col justify-between">
+
+                <!-- RPM -->
+                <div class="space-y-2">
+                  <div class="flex items-end justify-between">
+                    <div class="flex items-baseline gap-2.5">
+                      <span id="p1Rpm" class="text-[64px] font-black tabular leading-[0.9]">4.010</span>
+                      <span class="text-[18px] font-bold tracking-wider" style="color:#8B98A5;">RPM</span>
+                      <span id="p1Shift" class="ml-2 px-2 py-0.5 rounded-[3px] text-[12px] font-black tracking-wider border" style="color:#8B98A5; border-color:#1E252E; background:#0B0D10;">REDLINE 6.5k</span>
+                    </div>
+                    <div class="flex items-end gap-5">
+                      <div class="text-right leading-none">
+                        <div class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">ZF8</div>
+                        <div id="p1Gear" class="text-[44px] font-black tabular" style="color:#E22718;">S4</div>
+                      </div>
+                      <div class="text-right leading-none">
+                        <div class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">km/h</div>
+                        <div id="p1Speed" class="text-[44px] font-black tabular">118</div>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="barRpm" class="seg-bar h-[28px]"></div>
+                  <div class="flex justify-between text-[12px] font-mono tabular px-0.5" style="color:#8B98A5;">
+                    <span>0</span><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span style="color:#E22718; font-weight:700;">7 ×1000</span>
+                  </div>
+                </div>
+
+                <!-- Potência -->
+                <div class="space-y-1.5 pt-1 border-t border-[#1E252E]">
+                  <div class="flex items-baseline justify-between">
+                    <div class="flex items-baseline gap-2">
+                      <span id="p1Power" class="text-[42px] font-black tabular leading-none">96</span>
+                      <span class="text-[16px] font-semibold" style="color:#D3E4F2;">cv</span>
+                      <span class="text-[13px] font-bold tracking-wider ml-2" style="color:#8B98A5;">POTÊNCIA</span>
+                    </div>
+                    <span id="p1PowerPeak" class="text-[14px] font-mono tabular" style="color:#8B98A5;">pk 96 cv</span>
+                  </div>
+                  <div id="barPower" class="seg-bar h-[20px]"></div>
+                  <div id="scalePower" class="flex justify-between text-[12px] font-mono tabular px-0.5" style="color:#8B98A5;">
+                    <span>0</span><span>45</span><span>90</span><span>135</span><span>184 cv</span>
+                  </div>
+                </div>
+
+                <!-- Torque -->
+                <div class="space-y-1.5 pt-1 border-t border-[#1E252E]">
+                  <div class="flex items-baseline justify-between">
+                    <div class="flex items-baseline gap-2">
+                      <span id="p1Torque" class="text-[42px] font-black tabular leading-none">164</span>
+                      <span class="text-[16px] font-semibold" style="color:#D3E4F2;">Nm</span>
+                      <span class="text-[13px] font-bold tracking-wider ml-2" style="color:#8B98A5;">TORQUE</span>
+                    </div>
+                    <span id="p1TorquePeak" class="text-[14px] font-mono tabular" style="color:#8B98A5;">pk 164 Nm</span>
+                  </div>
+                  <div id="barTorque" class="seg-bar h-[20px]"></div>
+                  <div id="scaleTorque" class="flex justify-between text-[12px] font-mono tabular px-0.5" style="color:#8B98A5;">
+                    <span>0</span><span>70</span><span>135</span><span>200</span><span>270 Nm</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Direita (5 cols): Gauge Circular Segmentado BOOST (Print 2) + Óleo + Água segmentados -->
+              <div class="col-span-5 flex flex-col gap-3">
+                <div class="flex-1 rounded-[6px] bg-[#12161B] border border-[#1E252E] px-4 py-3 flex items-center justify-between gap-3">
+                  <div class="relative w-[198px] h-[182px] shrink-0 flex items-center justify-center">
+                    <svg id="arcBoost" viewBox="0 0 220 200" class="w-full h-full"></svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pt-3 pointer-events-none">
+                      <span class="text-[12px] font-bold tracking-widest" style="color:#8B98A5;">BOOST</span>
+                      <span id="p1Boost" class="text-[36px] font-black tabular leading-tight">+0.39</span>
+                      <span class="text-[14px] font-semibold" style="color:#D3E4F2;">bar</span>
+                    </div>
+                  </div>
+                  <div class="flex-1 flex flex-col justify-between h-full py-2 min-w-0">
+                    <div class="flex justify-end">
+                      <span class="text-[12px] font-mono px-2 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#8B98A5;">DME / OBD2</span>
+                    </div>
+                    <div class="space-y-3">
+                      <div class="border-b border-[#1E252E] pb-2">
+                        <div class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">PICO MÁX</div>
+                        <div id="p1BoostMax" class="text-[26px] font-black tabular leading-tight">+0.39 <span class="text-[13px] font-normal" style="color:#8B98A5;">bar</span></div>
+                      </div>
+                      <div>
+                        <div class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">VÁCUO MÍN</div>
+                        <div id="p1BoostMin" class="text-[22px] font-bold tabular leading-tight" style="color:#38BDF8;">-0.32 <span class="text-[13px] font-normal" style="color:#8B98A5;">bar</span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Óleo & Água segmentados (estilo Print 1) -->
+                <div class="rounded-[6px] bg-[#12161B] border border-[#1E252E] px-4 py-3 space-y-3">
+                  <div class="space-y-1">
+                    <div class="flex items-baseline justify-between">
+                      <span class="text-[13px] font-bold tracking-wider" style="color:#8B98A5;">ÓLEO N20</span>
+                      <span id="p1Oil" class="text-[26px] font-black tabular leading-none">98°C</span>
+                    </div>
+                    <div id="barOil" class="seg-bar h-[14px]"></div>
+                    <div class="flex justify-between text-[12px] font-mono tabular" style="color:#8B98A5;">
+                      <span>50°</span><span>95°</span><span style="color:#E22718;">130°C</span>
+                    </div>
+                  </div>
+                  <div class="space-y-1 pt-1 border-t border-[#1E252E]">
+                    <div class="flex items-baseline justify-between">
+                      <span class="text-[13px] font-bold tracking-wider" style="color:#8B98A5;">ÁGUA / ARREFEC.</span>
+                      <span class="text-[26px] font-black tabular leading-none" style="color:#22C55E;">91°C</span>
+                    </div>
+                    <div id="barCoolant" class="seg-bar h-[14px]"></div>
+                    <div class="flex justify-between text-[12px] font-mono tabular" style="color:#8B98A5;">
+                      <span>50°</span><span>90°</span><span style="color:#E22718;">120°C</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ PÁGINA 2: CHASSI & MOTOR (Pressão Óleo Print 2 + Rail + Pneus + G-Meter + Tanque/Bateria) ============ -->
+            <div id="cockpitPage2" class="hidden flex-1 grid grid-cols-12 gap-3 min-h-0">
+
+              <!-- Esquerda (4 cols): Pressão do Óleo (Circular Print 2) + Pressão Rail HPFP -->
+              <div class="col-span-4 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">PRESSÃO DO ÓLEO</span>
+                  <span class="text-[12px] font-mono px-2 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#8B98A5;">DME / OBD2</span>
+                </div>
+
+                <div class="flex items-center justify-between gap-2 my-1">
+                  <div class="relative w-[178px] h-[164px] shrink-0 flex items-center justify-center">
+                    <svg id="arcOilP" viewBox="0 0 220 200" class="w-full h-full"></svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pt-3 pointer-events-none">
+                      <span class="text-[12px] font-bold" style="color:#8B98A5;">ÓLEO</span>
+                      <span id="p2OilPress" class="text-[36px] font-black tabular leading-tight">3.4</span>
+                      <span class="text-[13px] font-semibold" style="color:#D3E4F2;">bar</span>
+                    </div>
+                  </div>
+                  <div class="flex-1 space-y-3 text-right pr-1">
+                    <div>
+                      <div class="text-[12px] font-bold" style="color:#8B98A5;">MÍN</div>
+                      <div id="p2OilMin" class="text-[22px] font-black tabular">1.8 <span class="text-[12px]" style="color:#8B98A5;">bar</span></div>
+                    </div>
+                    <div class="pt-2 border-t border-[#1E252E]">
+                      <div class="text-[12px] font-bold" style="color:#8B98A5;">MÁX</div>
+                      <div id="p2OilMax" class="text-[22px] font-black tabular">4.2 <span class="text-[12px]" style="color:#8B98A5;">bar</span></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Pressão de Rail HPFP (N20 Injeção Direta) -->
+                <div class="pt-2.5 border-t border-[#1E252E] space-y-1.5">
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[13px] font-bold tracking-wider" style="color:#8B98A5;">RAIL HPFP (COMBUST.)</span>
+                    <span class="tabular"><strong id="p2Rail" class="text-[24px] font-black">145</strong> <span class="text-[13px]" style="color:#D3E4F2;">bar</span></span>
+                  </div>
+                  <div id="barRail" class="seg-bar h-[16px]"></div>
+                  <div class="flex justify-between text-[12px] font-mono tabular" style="color:#8B98A5;">
+                    <span>0</span><span>100</span><span>200 bar</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Centro (4 cols): Chassi BMW F30 + 4 Pneus RDC / RPA -->
+              <div class="col-span-4 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">CHASSI F30 · PNEUS</span>
+                  <span id="p2TpmsBadge" class="text-[12px] font-mono px-2 py-0.5 rounded-[3px] bg-[#0B0D10] border border-[#008AC9]" style="color:#38BDF8;">RDC S2VB</span>
+                </div>
+
+                <div class="flex-1 grid grid-cols-12 items-center gap-1 min-h-0">
+                  <div class="col-span-4 h-full flex flex-col justify-around py-3">
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-2.5 py-2 text-right">
+                      <div class="text-[12px] font-bold" style="color:#8B98A5;">DE</div>
+                      <div id="tireFLMain" class="text-[20px] font-black tabular leading-tight">32.5</div>
+                      <div id="tireFLSub" class="text-[12px] font-mono" style="color:#22C55E;">psi · 39°C</div>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-2.5 py-2 text-right">
+                      <div class="text-[12px] font-bold" style="color:#8B98A5;">TE</div>
+                      <div id="tireRLMain" class="text-[20px] font-black tabular leading-tight">34.8</div>
+                      <div id="tireRLSub" class="text-[12px] font-mono" style="color:#22C55E;">psi · 41°C</div>
+                    </div>
+                  </div>
+                  <div class="col-span-4 flex items-center justify-center">
+                    <svg viewBox="0 0 120 260" class="w-[100px] h-[230px]">
+                      <rect x="6" y="42" width="16" height="44" rx="4" fill="#22C55E" opacity="0.88" />
+                      <rect x="98" y="42" width="16" height="44" rx="4" fill="#22C55E" opacity="0.88" />
+                      <rect x="6" y="176" width="16" height="44" rx="4" fill="#22C55E" opacity="0.88" />
+                      <rect x="98" y="176" width="16" height="44" rx="4" fill="#22C55E" opacity="0.88" />
+                      <path d="M24,38 C26,14 40,8 60,8 C80,8 94,14 96,38 L100,115 L100,210 C98,236 86,250 60,250 C34,250 22,236 20,210 L20,115 Z" fill="#0B0D10" stroke="#334155" stroke-width="2.5" />
+                      <path d="M30,86 Q60,72 90,86 L86,120 Q60,112 34,120 Z" fill="#182230" stroke="#008AC9" stroke-width="1.2" />
+                      <rect x="33" y="122" width="54" height="58" rx="6" fill="#12161B" stroke="#1E252E" stroke-width="1.5" />
+                      <path d="M35,182 Q60,188 85,182 L82,208 Q60,214 38,208 Z" fill="#182230" stroke="#334155" stroke-width="1.2" />
+                      <path d="M28,22 Q36,16 44,18" stroke="#7CC8F8" stroke-width="2.5" fill="none" stroke-linecap="round" />
+                      <path d="M92,22 Q84,16 76,18" stroke="#7CC8F8" stroke-width="2.5" fill="none" stroke-linecap="round" />
+                      <path d="M28,242 L44,244" stroke="#E22718" stroke-width="2.5" stroke-linecap="round" />
+                      <path d="M92,242 L76,244" stroke="#E22718" stroke-width="2.5" stroke-linecap="round" />
+                    </svg>
+                  </div>
+                  <div class="col-span-4 h-full flex flex-col justify-around py-3">
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-2.5 py-2">
+                      <div class="text-[12px] font-bold" style="color:#8B98A5;">DD</div>
+                      <div id="tireFRMain" class="text-[20px] font-black tabular leading-tight">32.5</div>
+                      <div id="tireFRSub" class="text-[12px] font-mono" style="color:#22C55E;">psi · 38°C</div>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-2.5 py-2">
+                      <div class="text-[12px] font-bold" style="color:#8B98A5;">TD</div>
+                      <div id="tireRRMain" class="text-[20px] font-black tabular leading-tight">35.0</div>
+                      <div id="tireRRSub" class="text-[12px] font-mono" style="color:#22C55E;">psi · 41°C</div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-1.5 flex items-center justify-between text-[12px]">
+                  <span style="color:#8B98A5;">Status</span>
+                  <span id="p2TpmsSummary" class="font-bold" style="color:#22C55E;">4 Rodas OK · Pressão e Temp.</span>
+                </div>
+              </div>
+
+              <!-- Direita (4 cols): G-Meter 2D + Tanque/Consumo + Bateria AGM/IBS -->
+              <div class="col-span-4 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-3.5 flex flex-col justify-between">
+
+                <!-- G-Meter 2D -->
+                <div class="flex items-center gap-3 pb-2.5 border-b border-[#1E252E]">
+                  <div class="w-[132px] h-[132px] shrink-0 rounded-full bg-[#0B0D10] border border-[#1E252E] relative flex items-center justify-center">
+                    <svg viewBox="0 0 120 120" class="w-full h-full">
+                      <circle cx="60" cy="60" r="50" fill="none" stroke="#1E252E" stroke-width="1.5" />
+                      <circle cx="60" cy="60" r="32" fill="none" stroke="#252D38" stroke-width="1.5" stroke-dasharray="3 3" />
+                      <circle cx="60" cy="60" r="15" fill="none" stroke="#252D38" stroke-width="1.2" />
+                      <line x1="8" y1="60" x2="112" y2="60" stroke="#1E252E" stroke-width="1.2" />
+                      <line x1="60" y1="8" x2="60" y2="112" stroke="#1E252E" stroke-width="1.2" />
+                      <circle id="gDot" cx="60" cy="48" r="7" fill="#E22718" stroke="#FFFFFF" stroke-width="2" />
+                    </svg>
+                    <span class="absolute bottom-1 text-[12px] font-mono" style="color:#8B98A5;">1.0 G</span>
+                  </div>
+                  <div class="flex-1 space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">G-METER</span>
+                      <span id="p2GSource" class="text-[12px] font-mono" style="color:#38BDF8;">S25+ IMU</span>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-2.5 py-1.5 flex justify-between text-[13px]">
+                      <span style="color:#8B98A5;">LAT</span>
+                      <strong id="p2GLat" class="font-mono tabular">+0.18 G</strong>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-2.5 py-1.5 flex justify-between text-[13px]">
+                      <span style="color:#8B98A5;">LON</span>
+                      <strong id="p2GLon" class="font-mono tabular">+0.26 G</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Tanque & Autonomia (Segmentado) -->
+                <div class="space-y-1.5">
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">TANQUE · AUTONOMIA</span>
+                    <span class="tabular text-[19px] font-black">43 L <span class="text-[13px] font-semibold" style="color:#8B98A5;">· 478 km</span></span>
+                  </div>
+                  <div id="barFuel" class="seg-bar h-[14px]"></div>
+                  <div class="flex justify-between text-[12px] font-mono" style="color:#8B98A5;">
+                    <span>Média: <strong id="p2Cons" style="color:#E6EDF3;">11.4 km/L</strong></span>
+                    <span>Cap. 60 L</span>
+                  </div>
+                </div>
+
+                <!-- Bateria AGM / IBS (Segmentado) + Externa -->
+                <div class="space-y-1.5 pt-2 border-t border-[#1E252E]">
+                  <div class="flex items-baseline justify-between">
+                    <span class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">BATERIA AGM · IBS</span>
+                    <span class="tabular text-[20px] font-black" style="color:#22C55E;">14.4 V <span class="text-[12px] font-mono" style="color:#8B98A5;">· EXT 24°C</span></span>
+                  </div>
+                  <div id="barBatt" class="seg-bar h-[14px]"></div>
+                  <div class="flex justify-between text-[12px] font-mono tabular" style="color:#8B98A5;">
+                    <span>11.5V</span><span>13.2V</span><span>15.0V</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ PÁGINA 3: DIAGNÓSTICO & SAÚDE N20 (Score + Alertas + Histórico 7 Viagens) ============ -->
+            <div id="cockpitPage3" class="hidden flex-1 grid grid-cols-12 gap-3 min-h-0">
+
+              <!-- Col 1 (4 cols): Score de Saúde N20 + 4 Subsistemas -->
+              <div class="col-span-4 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-3.5 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">SAÚDE DO N20</span>
+                  <span id="p3ScoreBadge" class="text-[12px] font-mono px-2 py-0.5 rounded-[3px] bg-[#0B0D10] border border-[#22C55E]" style="color:#22C55E;">PASSIVO · LOCAL</span>
+                </div>
+
+                <div class="flex items-center justify-center my-0.5">
+                  <div class="relative w-[176px] h-[160px] shrink-0 flex items-center justify-center">
+                    <svg id="arcHealth" viewBox="0 0 220 200" class="w-full h-full"></svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pt-3 pointer-events-none">
+                      <span id="p3ScoreVal" class="text-[44px] font-black tabular leading-none" style="color:#22C55E;">96</span>
+                      <span class="text-[12px] font-mono mt-0.5" style="color:#8B98A5;">/ 100</span>
+                      <span id="p3ScoreLabel" class="text-[12px] font-black tracking-widest mt-0.5" style="color:#22C55E;">SAUDÁVEL</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="p3Subsystems" class="space-y-1.5"></div>
+              </div>
+
+              <!-- Col 2 (4 cols): Alertas & Verificações Inteligentes -->
+              <div class="col-span-4 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-3.5 flex flex-col justify-between gap-2">
+                <div class="flex items-center justify-between shrink-0">
+                  <span class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">ALERTAS INTELIGENTES</span>
+                  <span id="p3AlertCount" class="text-[12px] font-mono px-2 py-0.5 rounded-[3px] bg-[#0B0D10] border border-[#22C55E]" style="color:#22C55E;">0 ALERTAS</span>
+                </div>
+                <div id="p3AlertsList" class="flex-1 flex flex-col justify-between gap-2 min-h-0"></div>
+              </div>
+
+              <!-- Col 3 (4 cols): Histórico (7 Viagens) + Picos + Resumo da Sessão -->
+              <div class="col-span-4 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-3.5 flex flex-col justify-between gap-2">
+                <div class="flex items-center justify-between shrink-0">
+                  <span class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">HISTÓRICO · 7 VIAGENS</span>
+                  <span id="p3AvgHist" class="text-[12px] font-mono" style="color:#38BDF8;">11.4 km/L</span>
+                </div>
+
+                <!-- Gráfico vertical segmentado (últimas 7 viagens) -->
+                <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 pt-3 pb-2 flex flex-col justify-end h-[178px]">
+                  <div id="p3TripChart" class="grid grid-cols-7 gap-2 items-end h-[126px]"></div>
+                  <div class="flex justify-between text-[12px] font-mono pt-1.5 mt-1.5 border-t border-[#1E252E]" style="color:#8B98A5;">
+                    <span>Base: 11.4 km/L</span>
+                    <span id="p3DbSource">S25+ Sync · Room DB</span>
+                  </div>
+                </div>
+
+                <!-- Picos térmicos -->
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-2 flex items-center justify-between">
+                    <span class="text-[12px] font-bold" style="color:#8B98A5;">PICO ÓLEO</span>
+                    <span id="p3PeakOil" class="text-[18px] font-black tabular" style="color:#22C55E;">103°C</span>
+                  </div>
+                  <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-2 flex items-center justify-between">
+                    <span class="text-[12px] font-bold" style="color:#8B98A5;">PICO ÁGUA</span>
+                    <span id="p3PeakCool" class="text-[18px] font-black tabular" style="color:#22C55E;">94°C</span>
+                  </div>
+                </div>
+
+                <!-- Resumo da sessão -->
+                <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[12px]">
+                  <div class="flex justify-between"><span style="color:#8B98A5;">0–100 / 60–120</span><strong class="font-mono tabular" style="color:#38BDF8;">7.1s · 4.8s</strong></div>
+                  <div class="flex justify-between"><span style="color:#8B98A5;">Tempo</span><strong class="font-mono tabular">31 min</strong></div>
+                  <div class="flex justify-between"><span style="color:#8B98A5;">Pico RPM/cv</span><strong id="p3PeakSession" class="font-mono tabular">5.9k · 178cv</strong></div>
+                  <div class="flex justify-between"><span style="color:#8B98A5;">Combust.</span><strong id="p3FuelLabel" class="font-mono tabular" style="color:#22C55E;">GAS</strong></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ OVERLAY DE FASE TÉRMICA AUTOMÁTICA (WARMUP / COOLDOWN / READY_OFF) ============ -->
+            <div id="cockpitPhaseOverlay" class="hidden flex-1 grid grid-cols-12 gap-3 min-h-0">
+
+              <!-- WARMUP: Aquecimento do Motor N20 (óleo < 75°C) -->
+              <div id="phaseWarmupView" class="hidden col-span-12 grid grid-cols-12 gap-3 min-h-0">
+                <!-- Esquerda (7 cols): Óleo + Água + Barra rumo a 75°C + Limite Dinâmico de RPM -->
+                <div class="col-span-7 rounded-[6px] bg-[#12161B] border border-[#38BDF8]/60 px-5 py-4 flex flex-col justify-between">
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                      <span class="w-2 h-6 bg-[#38BDF8] rounded-[1px] shrink-0"></span>
+                      <span class="text-[19px] font-black tracking-wider" style="color:#E6EDF3;">AQUECIMENTO DO MOTOR N20</span>
+                    </div>
+                    <span id="pwRpmBadge" class="text-[12px] font-mono font-bold px-2.5 py-1 rounded-[3px] bg-[#0B0D10] border border-[#38BDF8]" style="color:#38BDF8;">LIMITE 3.000 RPM</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-4 py-1">
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-4 py-2.5">
+                      <div class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">ÓLEO N20 (LIBERA EM 75°C)</div>
+                      <div class="flex items-baseline gap-2 mt-0.5">
+                        <span id="pwOilVal" class="text-[48px] font-black tabular leading-none" style="color:#38BDF8;">48°C</span>
+                        <span class="text-[13px] font-mono" style="color:#8B98A5;">meta 75°C</span>
+                      </div>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-4 py-2.5">
+                      <div class="text-[12px] font-bold tracking-wider" style="color:#8B98A5;">ÁGUA / ARREFEC.</div>
+                      <div class="flex items-baseline gap-2 mt-0.5">
+                        <span id="pwCoolVal" class="text-[48px] font-black tabular leading-none" style="color:#D3E4F2;">62°C</span>
+                        <span class="text-[13px] font-mono" style="color:#8B98A5;">normal 80–108°</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="space-y-1">
+                    <div class="flex justify-between text-[12px] font-bold tracking-wider">
+                      <span style="color:#8B98A5;">PROGRESSO TÉRMICO DO ÓLEO</span>
+                      <span id="pwProgressPct" class="font-mono tabular" style="color:#38BDF8;">38%</span>
+                    </div>
+                    <div id="barWarmupOil" class="seg-bar h-[22px]"></div>
+                    <div class="flex justify-between text-[12px] font-mono tabular" style="color:#8B98A5;">
+                      <span>30°C</span><span>55°C (Rodar suave)</span><span style="color:#22C55E;">75°C ✓ LIBERADO</span>
+                    </div>
+                  </div>
+
+                  <div class="space-y-1 pt-1 border-t border-[#1E252E]">
+                    <div class="flex justify-between text-[12px] font-bold tracking-wider">
+                      <span style="color:#8B98A5;">RPM ATUAL VS. LIMITE FRIO</span>
+                      <span id="pwRpmStatus" class="font-mono tabular" style="color:#22C55E;">1.450 / 3.000 RPM</span>
+                    </div>
+                    <div id="barWarmupRpm" class="seg-bar h-[16px]"></div>
+                  </div>
+                </div>
+
+                <!-- Direita (5 cols): Estágios práticos + Status + Botão Pular -->
+                <div class="col-span-5 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-4 flex flex-col justify-between gap-2.5">
+                  <div class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">ESTÁGIOS DE PROTEÇÃO N20</div>
+                  <div class="space-y-2 flex-1 flex flex-col justify-center">
+                    <div class="relative overflow-hidden rounded-[4px] bg-[#0B0D10] border border-[#38BDF8] pl-3.5 pr-3 py-2.5">
+                      <span class="absolute left-0 top-0 bottom-0 w-[4px] bg-[#38BDF8]"></span>
+                      <div class="text-[13px] font-black" style="color:#38BDF8;">&lt; 55°C · PARTIDA FRIA</div>
+                      <div class="text-[12px] mt-0.5" style="color:#D3E4F2;">Estabilize marcha lenta (~30s) · Rode suave até 3.000 RPM</div>
+                    </div>
+                    <div class="relative overflow-hidden rounded-[4px] bg-[#0B0D10] border border-[#1E252E] pl-3.5 pr-3 py-2.5">
+                      <span class="absolute left-0 top-0 bottom-0 w-[4px] bg-[#D8E2EC]"></span>
+                      <div class="text-[13px] font-black" style="color:#E6EDF3;">55–74°C · AQUECENDO</div>
+                      <div class="text-[12px] mt-0.5" style="color:#8B98A5;">OK rodar suave · Evite boost e &gt; 3.500 RPM</div>
+                    </div>
+                    <div class="relative overflow-hidden rounded-[4px] bg-[#0B0D10] border border-[#1E252E] pl-3.5 pr-3 py-2.5">
+                      <span class="absolute left-0 top-0 bottom-0 w-[4px] bg-[#22C55E]"></span>
+                      <div class="text-[13px] font-black" style="color:#22C55E;">≥ 75°C · LIBERADO</div>
+                      <div class="text-[12px] mt-0.5" style="color:#8B98A5;">Transiciona sozinho para Potência &amp; Torque</div>
+                    </div>
+                  </div>
+                  <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#1E252E]">
+                    <span class="text-[12px] font-mono" style="color:#8B98A5;">Marcha lenta · 2.4 bar</span>
+                    <button id="btnSkipPhase1" type="button" class="px-3.5 py-2 rounded-[4px] bg-[#008AC9]/20 border border-[#008AC9] text-[12px] font-black tracking-wider cursor-pointer whitespace-nowrap" style="color:#E6EDF3;">Pular para Potência →</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- COOLDOWN / READY_OFF: Estabilização em P após puxada forte -->
+              <div id="phaseCooldownView" class="hidden col-span-12 grid grid-cols-12 gap-3 min-h-0">
+                <!-- Esquerda (5 cols): Arco radial regressivo 270° -->
+                <div id="pcArcCard" class="col-span-5 rounded-[6px] bg-[#12161B] border border-[#FF5A00]/70 p-4 flex flex-col items-center justify-between">
+                  <div class="w-full flex items-center justify-between">
+                    <span class="text-[13px] font-black tracking-widest" style="color:#D3E4F2;">ESTABILIZAÇÃO EM P</span>
+                    <span id="pcModeBadge" class="text-[12px] font-mono px-2 py-0.5 rounded bg-[#0B0D10] border border-[#FF5A00]" style="color:#FF5A00;">TURBINA TD04L</span>
+                  </div>
+                  <div class="relative w-[224px] h-[204px] shrink-0 flex items-center justify-center">
+                    <svg id="arcCooldown" viewBox="0 0 220 200" class="w-full h-full"></svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center pt-3 pointer-events-none">
+                      <span id="pcCountLabel" class="text-[12px] font-bold tracking-widest" style="color:#8B98A5;">AGUARDAR</span>
+                      <span id="pcCountVal" class="text-[52px] font-black tabular leading-tight" style="color:#FF5A00;">45s</span>
+                      <span id="pcCountSub" class="text-[12px] font-mono" style="color:#D3E4F2;">marcha lenta</span>
+                    </div>
+                  </div>
+                  <div id="pcArcFooter" class="w-full text-center text-[12px] font-bold tracking-wider" style="color:#FF5A00;">
+                    MANTER MOTOR LIGADO EM P
+                  </div>
+                </div>
+
+                <!-- Direita (7 cols): Leituras + explicação técnica TD04L + botão ignorar -->
+                <div class="col-span-7 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-5 flex flex-col justify-between gap-3">
+                  <div class="flex items-center justify-between gap-2">
+                    <span id="pcTitle" class="text-[20px] font-black tracking-wider" style="color:#FF5A00;">COOL-DOWN EM P · TURBINA TD04L</span>
+                    <span class="text-[12px] font-mono px-2 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#8B98A5;">ZF8 · P</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-3">
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-4 py-3 flex items-baseline justify-between">
+                      <span class="text-[13px] font-bold" style="color:#8B98A5;">ÓLEO N20</span>
+                      <span id="pcOil" class="text-[32px] font-black tabular" style="color:#FF5A00;">114°C</span>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-4 py-3 flex items-baseline justify-between">
+                      <span class="text-[13px] font-bold" style="color:#8B98A5;">ÁGUA</span>
+                      <span id="pcCool" class="text-[32px] font-black tabular" style="color:#22C55E;">94°C</span>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-4 py-3 flex items-baseline justify-between">
+                      <span class="text-[13px] font-bold" style="color:#8B98A5;">CÂMBIO / RPM</span>
+                      <span class="text-[26px] font-black tabular" style="color:#E6EDF3;">P · 740</span>
+                    </div>
+                    <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-4 py-3 flex items-baseline justify-between">
+                      <span class="text-[13px] font-bold" style="color:#8B98A5;">PRESSÃO ÓLEO</span>
+                      <span class="text-[26px] font-black tabular" style="color:#22C55E;">2.1 bar</span>
+                    </div>
+                  </div>
+
+                  <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-4 py-2.5 text-[13px] leading-snug" style="color:#D3E4F2;">
+                    A bomba d'água elétrica do N20 continua circulando após desligar, mas o <strong>óleo da turbina para imediatamente</strong>. Estabilizar em marcha lenta após puxada forte evita carbonização no eixo quente. <span style="color:#8B98A5;">(Uso leve ≤ 102°C: timer = 0s, não aparece.)</span>
+                  </div>
+
+                  <div class="flex items-center justify-between gap-2 pt-1 border-t border-[#1E252E]">
+                    <span class="text-[12px] font-mono" style="color:#8B98A5;">Engatar <strong>R</strong> ou sair de <strong>P</strong> cancela na hora</span>
+                    <button id="btnSkipPhase2" type="button" class="px-4 py-2 rounded-[4px] bg-[#12161B] border border-[#008AC9] text-[12px] font-black tracking-wider cursor-pointer whitespace-nowrap" style="color:#E6EDF3;">Ignorar / Ver Cockpit →</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ========================= MODOS 3/4: MAPA ANDROID AUTO ========================= -->
+          <div id="aaArea" class="hidden flex-1 gap-3 p-3 min-w-0 relative">
+            <div class="flex-1 rounded-[6px] bg-[#141A22] border border-[#1E252E] relative overflow-hidden min-w-0">
+              <svg viewBox="0 0 800 456" class="w-full h-full block" preserveAspectRatio="xMidYMid slice">
+                <rect width="800" height="456" fill="#131921" />
+                <path d="M0 110 L800 80 M0 250 L800 285 M0 370 L800 345 M150 0 L190 456 M410 0 L370 456 M640 0 L670 456" stroke="#1E2733" stroke-width="7" />
+                <path d="M0 190 L330 190 L440 250 L800 230" stroke="#253140" stroke-width="14" fill="none" />
+                <path d="M395 456 L395 280 L455 180 L520 0" stroke="#008AC9" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round" />
+                <path d="M395 456 L395 280 L455 180 L520 0" stroke="#7CC8F8" stroke-width="3.5" fill="none" stroke-dasharray="14 14" />
+                <polygon points="395,258 374,300 395,290 416,300" fill="#E6EDF3" stroke="#008AC9" stroke-width="2.5" />
+              </svg>
+              <div class="absolute top-4 left-4 bg-[#12161B]/95 border border-[#1E252E] rounded-[6px] px-4 py-2.5 flex items-center gap-3">
+                <span class="text-[28px] font-black leading-none" style="color:#008AC9;">↱</span>
+                <div class="leading-tight"><div class="text-[22px] font-bold tabular">450 m</div><div class="text-[16px]" style="color:#8B98A5;">Av. Brigadeiro Faria Lima</div></div>
+              </div>
+              <div class="absolute bottom-4 left-4 bg-[#12161B]/95 border border-[#1E252E] rounded-[6px] px-4 py-2 text-[18px] flex items-center gap-2.5">
+                <span class="font-bold tabular" style="color:#22C55E;">14 min</span><span style="color:#8B98A5;">· 6,8 km · 03:41</span>
+              </div>
+            </div>
+
+            <!-- Card Lateral Coolwalk (Barras Segmentadas OEM) -->
+            <div id="coolwalkSlot" class="w-[400px] shrink-0 flex flex-col">
+              <div id="spotifyCard" class="flex-1 rounded-[6px] bg-[#12161B] border border-[#1E252E] p-5 flex flex-col justify-between">
+                <div class="flex items-center justify-between text-[18px]"><span class="font-bold" style="color:#22C55E;">Spotify</span><span style="color:#8B98A5;">Tocando agora</span></div>
+                <div class="flex items-center gap-4 my-2">
+                  <div class="w-24 h-24 rounded-[6px] bg-gradient-to-br from-[#003D78] to-[#E22718] shrink-0 flex items-center justify-center font-bold text-[36px]">♪</div>
+                  <div class="min-w-0"><div class="text-[28px] font-bold leading-tight whitespace-nowrap overflow-hidden text-ellipsis">Midnight City</div><div class="text-[18px] mt-1" style="color:#8B98A5;">M83 · Hurry Up</div></div>
+                </div>
+                <div class="space-y-3">
+                  <div class="h-1.5 w-full bg-[#0B0D10] rounded overflow-hidden"><div class="h-full w-[62%] bg-[#22C55E]"></div></div>
+                  <div class="flex items-center justify-around text-[26px] pt-1"><span style="color:#D3E4F2;">⏮</span><span class="px-6 py-1.5 rounded-[6px] bg-[#1E252E] font-bold">⏸</span><span style="color:#D3E4F2;">⏭</span></div>
+                </div>
+              </div>
+
+              <div id="coolwalkTelemetryCard" class="hidden flex-1 rounded-[6px] bg-[#12161B] border border-[#1E252E] px-5 pt-5 pb-4 flex-col justify-between relative overflow-hidden cursor-pointer">
+                <div class="h-[8px] w-full m-stripes absolute top-0 left-0"></div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-[5px] skew-logo shrink-0">
+                      <span class="block w-[10px] h-[34px] bg-[#008AC9] rounded-[1px]"></span>
+                      <span class="block w-[10px] h-[34px] bg-[#003D78] rounded-[1px]"></span>
+                      <span class="block w-[10px] h-[34px] bg-[#E22718] rounded-[1px]"></span>
+                    </div>
+                    <div class="text-[26px] font-black tracking-tight whitespace-nowrap leading-none">M TELEMETRY</div>
+                  </div>
+                  <div class="text-[14px] font-mono whitespace-nowrap" style="color:#8B98A5;">F30 · <span id="cwProfileLabel" style="color:#D3E4F2;">N20</span></div>
+                </div>
+                <div id="cwDriveCard" class="relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] h-[46px] px-4 flex items-center justify-between">
+                  <div id="cwDriveBlade" class="absolute left-0 top-0 bottom-0 w-[10px] flex"></div>
+                  <div class="flex items-baseline gap-2.5 pl-2"><span id="cwDriveName" class="text-[20px] font-black tracking-[0.12em] leading-none">SPORT+</span><span id="cwDriveSub" class="text-[13px] font-mono" style="color:#8B98A5;">DSC MDM</span></div>
+                  <div id="cwDriveSegs" class="flex items-center gap-[5px] skew-logo"></div>
+                </div>
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between text-[15px]"><span class="font-bold tracking-wider" style="color:#8B98A5;">POTÊNCIA</span><span id="cwPowerPeak" class="font-mono tabular" style="color:#8B98A5;">pk 96 cv</span></div>
+                  <div class="flex items-baseline gap-2"><span id="cwPower" class="text-[52px] font-black tabular leading-none">96</span><span class="text-[22px] font-semibold" style="color:#D3E4F2;">cv</span></div>
+                  <div id="barCwPower" class="seg-bar h-[18px]"></div>
+                </div>
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between text-[15px]"><span class="font-bold tracking-wider" style="color:#8B98A5;">TORQUE</span><span id="cwTorquePeak" class="font-mono tabular" style="color:#8B98A5;">pk 164 Nm</span></div>
+                  <div class="flex items-baseline gap-2"><span id="cwTorque" class="text-[52px] font-black tabular leading-none">164</span><span class="text-[22px] font-semibold" style="color:#D3E4F2;">Nm</span></div>
+                  <div id="barCwTorque" class="seg-bar h-[18px]"></div>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                  <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-2 flex items-center justify-between"><span class="text-[13px] font-semibold" style="color:#8B98A5;">MÉDIA</span><span id="cwCons" class="text-[17px] font-black tabular whitespace-nowrap">10.0 km/L</span></div>
+                  <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-2 flex items-center justify-between"><span class="text-[13px] font-semibold" style="color:#8B98A5;">ÓLEO</span><span id="cwTemp" class="text-[17px] font-black tabular whitespace-nowrap">98°C · OK</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Split-Screen Dedicado QNX Surface 1282 (244x480 — Barras Segmentadas OEM) -->
+          <div id="qnxSidebar" class="hidden w-[244px] shrink-0 bg-[#12161B] border-l border-[#1E252E] px-4 pt-5 pb-4 flex-col justify-between relative overflow-hidden">
+            <div class="h-[8px] w-full m-stripes absolute top-0 left-0"></div>
+            <div class="flex items-center gap-2.5">
+              <div class="flex items-center gap-[4px] skew-logo shrink-0">
+                <span class="block w-[8px] h-[28px] bg-[#008AC9] rounded-[1px]"></span>
+                <span class="block w-[8px] h-[28px] bg-[#003D78] rounded-[1px]"></span>
+                <span class="block w-[8px] h-[28px] bg-[#E22718] rounded-[1px]"></span>
+              </div>
+              <div class="leading-none"><div class="text-[19px] font-black tracking-tight whitespace-nowrap">M TELEMETRY</div><div class="text-[12px] font-mono mt-0.5" style="color:#8B98A5;">F30 · <span id="sbProfile" style="color:#D3E4F2;">N20</span></div></div>
+            </div>
+            <div id="sbDriveCard" class="relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] h-[44px] px-3 flex items-center justify-between">
+              <div id="sbDriveBlade" class="absolute left-0 top-0 bottom-0 w-[8px] flex"></div>
+              <div class="pl-1.5 leading-none"><span id="sbDriveName" class="block text-[16px] font-black tracking-[0.1em]">SPORT+</span><span id="sbDriveSub" class="block text-[12px] font-mono mt-0.5" style="color:#8B98A5;">DSC MDM</span></div>
+              <div id="sbDriveSegs" class="flex items-center gap-[4px] skew-logo"></div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[13px]"><span class="font-bold" style="color:#8B98A5;">POTÊNCIA</span><span id="sbPowerPeak" class="font-mono tabular" style="color:#8B98A5;">pk 96</span></div>
+              <div class="flex items-baseline gap-1.5"><span id="sbPower" class="text-[46px] font-black tabular leading-none">96</span><span class="text-[18px] font-semibold" style="color:#D3E4F2;">cv</span></div>
+              <div id="barSbPower" class="seg-bar h-[16px]"></div>
+            </div>
+            <div class="space-y-1">
+              <div class="flex items-center justify-between text-[13px]"><span class="font-bold" style="color:#8B98A5;">TORQUE</span><span id="sbTorquePeak" class="font-mono tabular" style="color:#8B98A5;">pk 164</span></div>
+              <div class="flex items-baseline gap-1.5"><span id="sbTorque" class="text-[46px] font-black tabular leading-none">164</span><span class="text-[18px] font-semibold" style="color:#D3E4F2;">Nm</span></div>
+              <div id="barSbTorque" class="seg-bar h-[16px]"></div>
+            </div>
+            <div class="space-y-1.5 pt-1">
+              <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-1.5 flex items-center justify-between"><span class="text-[12px] font-semibold" style="color:#8B98A5;">MÉDIA</span><span id="sbCons" class="text-[15px] font-black tabular whitespace-nowrap">10.0 km/L</span></div>
+              <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-1.5 flex items-center justify-between"><span class="text-[12px] font-semibold" style="color:#8B98A5;">ÓLEO</span><span id="sbTemp" class="text-[15px] font-black tabular whitespace-nowrap">98°C · OK</span></div>
+            </div>
+          </div>
+
+          <!-- ========================= JANELA LATERAL NATIVA iDRIVE 6 (SEM CELULAR — 1280×480) ========================= -->
+          <div id="idriveSplitArea" class="hidden flex-1 flex-col relative overflow-hidden">
+            <!-- Barra superior estilo BMW iDrive 6 (46px) -->
+            <div class="h-[46px] shrink-0 bg-[#0B0D10] border-b border-[#1E252E] px-4 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-3 min-w-0">
+                <span class="w-1.5 h-5 bg-[#FF5A00] rounded-[1px] shrink-0"></span>
+                <span class="text-[16px] font-black tracking-wider whitespace-nowrap" style="color:#E6EDF3;">NAVEGAÇÃO BMW · TELA DIVIDIDA</span>
+                <span class="text-[12px] font-mono px-2 py-0.5 rounded bg-[#12161B] border border-[#1E252E] whitespace-nowrap" style="color:#38BDF8;">QNX SURFACE 1282</span>
+              </div>
+              <div class="flex items-center gap-4 shrink-0 text-[13px]">
+                <span class="whitespace-nowrap" style="color:#D3E4F2;">♫ Rádio FM 97.7 / BT · <strong style="color:#22C55E;">SEM CELULAR</strong></span>
+                <span class="text-[17px] font-bold tabular" style="color:#E6EDF3;">03:57</span>
+              </div>
+            </div>
+
+            <!-- Corpo (434px): GPS Nativo BMW (~812px) + M Telemetry Slot Direito (444px) -->
+            <div class="flex-1 flex gap-3 p-3 min-h-0">
+              <!-- Esquerda: Mapa GPS Nativo BMW iDrive 6 -->
+              <div class="flex-1 rounded-[6px] bg-[#141A22] border border-[#1E252E] relative overflow-hidden min-w-0">
+                <svg viewBox="0 0 820 410" class="w-full h-full block" preserveAspectRatio="xMidYMid slice">
+                  <rect width="820" height="410" fill="#111720" />
+                  <!-- Rio / Parque sutil estilo mapa BMW -->
+                  <path d="M520 0 C560 110 490 210 580 310 L620 410 L710 410 L670 300 C590 200 660 100 620 0 Z" fill="#16293C" opacity="0.65" />
+                  <path d="M0 95 L820 75 M0 205 L820 225 M0 320 L820 295 M135 0 L185 410 M375 0 L345 410 M740 0 L765 410" stroke="#1E2733" stroke-width="6" />
+                  <!-- Via principal em perspectiva -->
+                  <path d="M290 410 L395 215 L455 110 L485 0" stroke="#283546" stroke-width="26" fill="none" />
+                  <path d="M290 410 L395 215 L455 110 L485 0" stroke="#FF5A00" stroke-width="9" fill="none" stroke-linecap="round" />
+                  <path d="M290 410 L395 215 L455 110 L485 0" stroke="#FFD0B0" stroke-width="2.5" fill="none" stroke-dasharray="12 12" />
+                  <!-- Marcador BMW -->
+                  <polygon points="364,242 338,292 364,279 390,292" fill="#E6EDF3" stroke="#FF5A00" stroke-width="2.5" />
+                </svg>
+                <div class="absolute top-3.5 left-3.5 bg-[#0B0D10]/95 border border-[#1E252E] rounded-[4px] px-3.5 py-2 flex items-center gap-3">
+                  <span class="text-[26px] font-black leading-none" style="color:#FF5A00;">↑</span>
+                  <div class="leading-tight">
+                    <div class="text-[20px] font-bold tabular" style="color:#E6EDF3;">650 m</div>
+                    <div class="text-[14px]" style="color:#8B98A5;">Av. Marginal Pinheiros</div>
+                  </div>
+                </div>
+                <div class="absolute bottom-3.5 left-3.5 bg-[#0B0D10]/95 border border-[#1E252E] rounded-[4px] px-3.5 py-1.5 text-[15px] flex items-center gap-2.5">
+                  <span class="font-bold tabular" style="color:#22C55E;">04:12</span>
+                  <span style="color:#8B98A5;">· 11,2 km · GPS Nativo BMW</span>
+                </div>
+              </div>
+
+              <!-- Direita: Slot Split-Screen iDrive (444×426) — M Telemetry -->
+              <div class="w-[444px] shrink-0 rounded-[6px] bg-[#12161B] border border-[#1E252E] px-5 pt-5 pb-4 flex flex-col justify-between relative overflow-hidden">
+                <div class="h-[6px] w-full m-stripes absolute top-0 left-0"></div>
+                <div class="flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-[4px] skew-logo shrink-0">
+                      <span class="block w-[9px] h-[30px] bg-[#008AC9] rounded-[1px]"></span>
+                      <span class="block w-[9px] h-[30px] bg-[#003D78] rounded-[1px]"></span>
+                      <span class="block w-[9px] h-[30px] bg-[#E22718] rounded-[1px]"></span>
+                    </div>
+                    <div class="text-[23px] font-black tracking-tight whitespace-nowrap leading-none">M TELEMETRY</div>
+                  </div>
+                  <div class="text-[13px] font-mono whitespace-nowrap" style="color:#8B98A5;">F30 · <span id="idProfileLabel" style="color:#D3E4F2;">N20</span></div>
+                </div>
+
+                <div id="idDriveCard" class="relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#0B0D10] h-[44px] px-4 flex items-center justify-between">
+                  <div id="idDriveBlade" class="absolute left-0 top-0 bottom-0 w-[9px] flex"></div>
+                  <div class="flex items-baseline gap-2.5 pl-2">
+                    <span id="idDriveName" class="text-[18px] font-black tracking-[0.12em] leading-none">SPORT+</span>
+                    <span id="idDriveSub" class="text-[12px] font-mono" style="color:#8B98A5;">DSC MDM</span>
+                  </div>
+                  <div id="idDriveSegs" class="flex items-center gap-[5px] skew-logo"></div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-[14px]">
+                    <span class="font-bold tracking-wider" style="color:#8B98A5;">POTÊNCIA</span>
+                    <span id="idPowerPeak" class="font-mono tabular" style="color:#8B98A5;">pk 96 cv</span>
+                  </div>
+                  <div class="flex items-baseline gap-2">
+                    <span id="idPower" class="text-[50px] font-black tabular leading-none">96</span>
+                    <span class="text-[20px] font-semibold" style="color:#D3E4F2;">cv</span>
+                  </div>
+                  <div id="barIdPower" class="seg-bar h-[18px]"></div>
+                </div>
+
+                <div class="space-y-1">
+                  <div class="flex items-center justify-between text-[14px]">
+                    <span class="font-bold tracking-wider" style="color:#8B98A5;">TORQUE</span>
+                    <span id="idTorquePeak" class="font-mono tabular" style="color:#8B98A5;">pk 164 Nm</span>
+                  </div>
+                  <div class="flex items-baseline gap-2">
+                    <span id="idTorque" class="text-[50px] font-black tabular leading-none">164</span>
+                    <span class="text-[20px] font-semibold" style="color:#D3E4F2;">Nm</span>
+                  </div>
+                  <div id="barIdTorque" class="seg-bar h-[18px]"></div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                  <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-2 flex items-center justify-between">
+                    <span class="text-[13px] font-semibold" style="color:#8B98A5;">MÉDIA</span>
+                    <span id="idCons" class="text-[17px] font-black tabular whitespace-nowrap">10.0 km/L</span>
+                  </div>
+                  <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-2 flex items-center justify-between">
+                    <span class="text-[13px] font-semibold" style="color:#8B98A5;">ÓLEO</span>
+                    <span id="idTemp" class="text-[17px] font-black tabular whitespace-nowrap">98°C · OK</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <p id="huNote" class="text-xs text-[var(--muted-foreground)]">
+        Barras segmentadas inclinadas (-14°) sempre visíveis em cinza apagado (#252D38 / redline #4A1C22) acendendo em <strong>Branco Gelo (#D8E2EC) → M Tricolore (#008AC9 → #1D63B8 → #E22718)</strong> com ponta branca! Alterne entre <strong>1 · PERFORMANCE</strong>, <strong>2 · CHASSI &amp; MOTOR</strong> e <strong>3 · DIAGNÓSTICO</strong>.
+      </p>
+    </div>
+
+    <!-- App Samsung S25+ (Aba 6) -->
+    <div id="phoneContainer" class="hidden justify-center py-2">
+      <div class="w-full max-w-[390px] rounded-[28px] border-4 border-[#1E252E] bg-[#0B0D10] p-4 shadow-xl space-y-3.5" style="color:#E6EDF3;">
+        <div class="flex items-center justify-between gap-2 pb-2.5 border-b border-[#1E252E]">
+          <div class="flex items-center gap-2.5 font-black text-base tracking-tight">
+            <div class="flex items-center gap-[3px] skew-logo shrink-0">
+              <span class="block w-[7px] h-[24px] bg-[#008AC9] rounded-[1px]"></span>
+              <span class="block w-[7px] h-[24px] bg-[#003D78] rounded-[1px]"></span>
+              <span class="block w-[7px] h-[24px] bg-[#E22718] rounded-[1px]"></span>
+            </div>
+            <span>M TELEMETRY</span>
+          </div>
+          <span class="text-xs font-mono" style="color:#8B98A5;">F30 · N20</span>
+        </div>
+        <div id="phDriveCard" class="relative overflow-hidden rounded-[4px] border border-[#1E252E] bg-[#12161B] h-[44px] px-3.5 flex items-center justify-between">
+          <div id="phDriveBlade" class="absolute left-0 top-0 bottom-0 w-[8px] flex"></div>
+          <div class="flex items-baseline gap-2 pl-1.5"><span id="phDriveName" class="text-sm font-black tracking-[0.12em]">SPORT+</span><span id="phDriveSub" class="text-xs font-mono" style="color:#8B98A5;">DSC MDM</span></div>
+          <div id="phDriveSegs" class="flex items-center gap-[4px] skew-logo"></div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-[#12161B] border border-[#1E252E] rounded-[4px] p-3"><div class="text-xs" style="color:#8B98A5;">POTÊNCIA</div><div class="text-2xl font-black tabular mt-0.5"><span id="phPower">96</span> <span class="text-xs" style="color:#D3E4F2;">cv</span></div></div>
+          <div class="bg-[#12161B] border border-[#1E252E] rounded-[4px] p-3"><div class="text-xs" style="color:#8B98A5;">TORQUE</div><div class="text-2xl font-black tabular mt-0.5"><span id="phTorque">164</span> <span class="text-xs" style="color:#D3E4F2;">Nm</span></div></div>
+          <div class="bg-[#12161B] border border-[#1E252E] rounded-[4px] p-3"><div class="text-xs" style="color:#8B98A5;">PRESSÃO ÓLEO</div><div id="phOilP" class="text-lg font-bold tabular mt-0.5">3.4 bar</div></div>
+          <div class="bg-[#12161B] border border-[#1E252E] rounded-[4px] p-3"><div class="text-xs" style="color:#8B98A5;">RAIL HPFP</div><div id="phRail" class="text-lg font-bold tabular mt-0.5">145 bar</div></div>
+        </div>
+        <div class="bg-[#12161B] border border-[#1E252E] rounded-[4px] p-3 space-y-1.5 text-xs">
+          <div class="flex justify-between"><span style="color:#8B98A5;">Protocolo</span><span class="font-mono" style="color:#22C55E;">UDP 52780 (68 B v3)</span></div>
+          <div class="flex justify-between"><span style="color:#8B98A5;">Áudio</span><span style="color:#22C55E;">ZERO AudioFocus</span></div>
+          <div class="flex justify-between"><span style="color:#8B98A5;">Perfil N20</span><span id="phProfile" class="font-mono">N20 Stock 184/270</span></div>
+        </div>
+        <!-- Extrator de Logs & Datalog DME (PC) -->
+        <div class="bg-[#12161B] border border-[#1E252E] rounded-[4px] p-3 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-black tracking-wider" style="color:#D3E4F2;">LOGS &amp; DATALOG DME (PC)</span>
+            <span class="text-[11px] font-mono" style="color:#38BDF8;">OBD2 BLE/ENET</span>
+          </div>
+          <div class="text-[11px]" style="color:#8B98A5;">Correção de ignição por cilindro (pior pull):</div>
+          <div id="phCylGrid" class="grid grid-cols-4 gap-1.5"></div>
+          <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
+            <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#D3E4F2;">STFT</span>
+            <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#D3E4F2;">LTFT</span>
+            <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#D3E4F2;">IAT</span>
+            <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#D3E4F2;">AFR</span>
+            <span class="text-[11px] font-mono px-1.5 py-0.5 rounded bg-[#0B0D10] border border-[#1E252E]" style="color:#D3E4F2;">HPFP</span>
+          </div>
+          <div class="flex items-center justify-between text-[11px] pt-1 border-t border-[#1E252E]">
+            <span style="color:#8B98A5;">Sync QNX (:52790)</span>
+            <span class="font-mono" style="color:#22C55E;">7 viagens salvas</span>
+          </div>
+          <button id="phExportBtn" type="button" class="w-full py-2 rounded-[4px] bg-[#008AC9]/20 border border-[#008AC9] text-xs font-black tracking-wider hover:bg-[#008AC9]/30 transition cursor-pointer" style="color:#E6EDF3;">
+            Exportar .CSV (Excel / Datazap)
+          </button>
+          <div id="phExportMsg" class="hidden text-[11px] font-mono text-center" style="color:#22C55E;"></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const state = {
+      tab: 'full1',
+      hostMode: 'aa',
+      dimMode: 'day',
+      fuelMode: 'gas',
+      phase: 'active',
+      cooldownRem: 45,
+      throttle: 52,
+      profile: 'stock',
+      temp: 'ideal',
+      tpms: 'rdc',
+      diagMode: 'ok',
+      driveMode: 'sportplus',
+      auto: false,
+      peakPower: 96,
+      peakTorque: 164,
+      peakRpm: 4010,
+      peakBoost: 0.39,
+      minBoost: -0.32,
+      minOilP: 1.8,
+      maxOilP: 4.2,
+      t: 0
+    };
+
+    const PROFILES = {
+      stock:  { label: 'N20',       card: 'N20 STOCK', full: 'N20 Stock 184/270',   maxP: 184, maxT: 270, maxBoost: 1.25 },
+      stage1: { label: 'N20 STG 1', card: 'N20 STG 1', full: 'N20 Stage 1 260/400', maxP: 260, maxT: 400, maxBoost: 1.55 }
+    };
+
+    const DRIVE_MODES = {
+      eco:       { name: 'ECO PRO', sub: 'EFFICIENCY', blade: ['#008AC9'], wash: 'linear-gradient(90deg, rgba(0,138,201,0.22) 0%, rgba(11,13,16,0) 75%)', border: '#008AC9', segs: ['#008AC9', '#252D38', '#252D38'] },
+      comfort:   { name: 'COMFORT', sub: 'BALANCED',   blade: ['#5B8EC9'], wash: 'linear-gradient(90deg, rgba(0,61,120,0.38) 0%, rgba(11,13,16,0) 75%)', border: '#355A8A', segs: ['#5B8EC9', '#003D78', '#252D38'] },
+      sport:     { name: 'SPORT',   sub: 'DYNAMIC',    blade: ['#E22718'], wash: 'linear-gradient(90deg, rgba(226,39,24,0.26) 0%, rgba(11,13,16,0) 75%)', border: '#E22718', segs: ['#E22718', '#E22718', '#E22718'] },
+      sportplus: { name: 'SPORT+',  sub: 'DSC MDM',    blade: ['#008AC9', '#003D78', '#E22718'], wash: 'linear-gradient(90deg, rgba(226,39,24,0.30) 0%, rgba(0,61,120,0.22) 55%, rgba(11,13,16,0) 100%)', border: '#E22718', segs: ['#008AC9', '#003D78', '#E22718'] }
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    // Cor Branco Gelo -> BMW M Tricolore ao longo de uma escala normalizada 0..1
+    function mColorAt(frac) {
+      if (frac < 0.25) return '#D8E2EC';
+      if (frac < 0.52) return '#008AC9';
+      if (frac < 0.76) return '#1D63B8';
+      return '#E22718';
+    }
+
+    // Cria segmentos DOM uma única vez por barra
+    function initSegBar(id, count) {
+      const el = $(id);
+      if (!el || el.children.length === count) return;
+      el.innerHTML = '';
+      for (let i = 0; i < count; i++) {
+        const s = document.createElement('span');
+        s.className = 'seg';
+        el.appendChild(s);
+      }
+    }
+
+    // Atualiza barra segmentada inclinada estilo OEM (Print 1)
+    function updateSegBar(id, count, frac, peakFrac, redStartFrac, colorFn) {
+      initSegBar(id, count);
+      const el = $(id);
+      if (!el) return;
+      const activeIdx = Math.max(0, Math.min(count - 1, Math.round(frac * count) - 1));
+      const peakIdx = peakFrac != null ? Math.max(0, Math.min(count - 1, Math.round(peakFrac * count) - 1)) : -1;
+      const redIdx = redStartFrac != null ? Math.floor(redStartFrac * count) : count + 1;
+
+      for (let i = 0; i < count; i++) {
+        const seg = el.children[i];
+        const f = i / Math.max(1, count - 1);
+        if (i === activeIdx && frac > 0.01) {
+          seg.style.backgroundColor = '#FFFFFF';
+        } else if (i < activeIdx && frac > 0.01) {
+          seg.style.backgroundColor = colorFn ? colorFn(f) : mColorAt(f);
+        } else if (i === peakIdx && peakIdx > activeIdx) {
+          seg.style.backgroundColor = 'rgba(230,237,243,0.75)';
+        } else if (i >= redIdx) {
+          seg.style.backgroundColor = '#4A1C22';
+        } else {
+          seg.style.backgroundColor = '#252D38';
+        }
+      }
+    }
+
+    // Cria arco radial segmentado estilo Print 2
+    function updateRadialArc(svgId, count, activeFrac, zeroFrac, minLabel, midLabel, maxLabel, mode) {
+      const svg = $(svgId);
+      if (!svg) return;
+      const cx = 110, cy = 108, rIn = 68, rOut = 88;
+      const startDeg = 135, sweepDeg = 270;
+      const activeIdx = Math.max(0, Math.min(count - 1, Math.round(activeFrac * (count - 1))));
+      const zeroIdx = zeroFrac != null ? Math.round(zeroFrac * (count - 1)) : -1;
+
+      let html = '';
+      for (let i = 0; i < count; i++) {
+        const aDeg = startDeg + (i / (count - 1)) * sweepDeg;
+        const aRad = (aDeg * Math.PI) / 180;
+        const x1 = cx + Math.cos(aRad) * rIn, y1 = cy + Math.sin(aRad) * rIn;
+        const x2 = cx + Math.cos(aRad) * rOut, y2 = cy + Math.sin(aRad) * rOut;
+
+        let col = '#252D38';
+        if (mode === 'boost') {
+          if (i === activeIdx) col = '#FFFFFF';
+          else if (activeIdx >= zeroIdx && i >= zeroIdx && i < activeIdx) {
+            col = mColorAt((i - zeroIdx) / Math.max(1, count - 1 - zeroIdx));
+          } else if (activeIdx < zeroIdx && i > activeIdx && i <= zeroIdx) {
+            col = '#38BDF8';
+          } else if (i === zeroIdx) {
+            col = '#8B98A5';
+          }
+        } else if (mode === 'health') {
+          const hCol = activeFrac >= 0.85 ? '#22C55E' : activeFrac >= 0.60 ? '#FF5A00' : '#EF4444';
+          if (i === activeIdx) col = '#FFFFFF';
+          else if (i < activeIdx) col = hCol;
+        } else if (mode === 'cooldown') {
+          const cCol = activeFrac >= 0.99 ? '#22C55E' : '#FF5A00';
+          if (i === activeIdx && activeFrac < 0.99) col = '#FFFFFF';
+          else if (i <= activeIdx) col = cCol;
+        } else {
+          // Pressão do óleo (alerta baixo < 20% em vermelho escuro se apagado)
+          if (i === activeIdx) col = '#FFFFFF';
+          else if (i < activeIdx) col = i < count * 0.22 ? '#E22718' : mColorAt(i / count * 0.85);
+          else if (i < count * 0.18) col = '#4A1C22';
+        }
+        const sw = (i === activeIdx) ? 6.5 : 5;
+        html += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${col}" stroke-width="${sw}" stroke-linecap="butt" />`;
+      }
+      const maxTextCol = (mode === 'health' || mode === 'cooldown') ? '#22C55E' : '#E22718';
+      html += `<text x="38" y="186" fill="#8B98A5" font-size="12" font-family="monospace" text-anchor="middle">${minLabel}</text>`;
+      html += `<text x="110" y="14" fill="#8B98A5" font-size="12" font-family="monospace" text-anchor="middle">${midLabel}</text>`;
+      html += `<text x="182" y="186" fill="${maxTextCol}" font-size="12" font-family="monospace" text-anchor="middle">${maxLabel}</text>`;
+      svg.innerHTML = html;
+    }
+
+    function applyDriveCard(prefix, dm, segW, segH) {
+      const card = $(`${prefix}DriveCard`), blade = $(`${prefix}DriveBlade`), name = $(`${prefix}DriveName`), sub = $(`${prefix}DriveSub`), segs = $(`${prefix}DriveSegs`);
+      if (card) { card.style.backgroundImage = dm.wash; card.style.borderColor = dm.border; }
+      if (blade) blade.innerHTML = dm.blade.map((c) => `<span style="display:block;flex:1;height:100%;background:${c};"></span>`).join('');
+      if (name) name.textContent = dm.name;
+      if (sub) sub.textContent = dm.sub;
+      if (segs) segs.innerHTML = dm.segs.map((c) => `<span style="display:block;width:${segW}px;height:${segH}px;border-radius:1px;background:${c};"></span>`).join('');
+    }
+
+    function scaleHuStage() {
+      const wrap = $('huStageWrap'), screen = $('huScreen');
+      if (!wrap || !screen || wrap.clientWidth <= 0) return;
+      const scale = wrap.clientWidth / 1280;
+      screen.style.transform = `scale(${scale})`;
+      wrap.style.height = `${Math.round(480 * scale)}px`;
+      $('huScaleBadge').textContent = `1280×480 (${Math.round(scale * 100)}%) · 192 DPI`;
+    }
+
+    function setTab(tab) {
+      state.tab = tab;
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        const active = b.dataset.tab === tab;
+        b.style.borderColor = active ? '#008AC9' : 'var(--border)';
+        b.style.backgroundColor = active ? 'rgba(0,138,201,0.16)' : 'var(--card)';
+      });
+
+      const isPhone = tab === 'phone';
+      const isFull = tab === 'full1' || tab === 'full2' || tab === 'full3';
+      const isNativeFull = isFull && state.hostMode === 'native';
+      const isNativeSplit = tab === 'split' && state.hostMode === 'native';
+      $('huContainer').classList.toggle('hidden', isPhone);
+      $('phoneContainer').classList.toggle('hidden', !isPhone);
+      $('phoneContainer').classList.toggle('flex', isPhone);
+
+      if (isNativeSplit) {
+        $('topStatusDot').style.background = '#008AC9';
+        $('topStatusMain').textContent = 'QNX NATIVO';
+        $('topStatusSub').textContent = '· GPS BMW + Rádio FM · SEM CELULAR';
+      } else if (isNativeFull) {
+        $('topStatusDot').style.background = '#008AC9';
+        $('topStatusMain').textContent = 'QNX NATIVO';
+        $('topStatusSub').textContent = '· Rádio FM / iDrive · SEM CELULAR';
+      } else {
+        $('topStatusDot').style.background = '#22C55E';
+        $('topStatusMain').textContent = 'Spotify Tocando';
+        $('topStatusSub').textContent = '· ZERO AudioFocus';
+      }
+
+      if (!isPhone) {
+        $('aaRail').classList.toggle('hidden', isNativeFull || isNativeSplit);
+        $('aaRail').classList.toggle('flex', !(isNativeFull || isNativeSplit));
+        $('huJumpBtn').textContent = isNativeFull ? '✕ iDrive (BACK)' : '← Mapa';
+        $('p2GSource').textContent = state.hostMode === 'native' ? 'ICM / SEM S25+' : 'S25+ IMU';
+        $('p3DbSource').textContent = state.hostMode === 'native' ? 'QNX /mnt/data/aa-logs' : 'S25+ Sync · Room DB';
+
+        const showPhaseOverlay = isFull && state.phase !== 'active';
+        $('fullCockpitArea').classList.toggle('hidden', !isFull);
+        $('fullCockpitArea').classList.toggle('flex', isFull);
+        $('cockpitPhaseOverlay').classList.toggle('hidden', !showPhaseOverlay);
+        $('cockpitPhaseOverlay').classList.toggle('grid', showPhaseOverlay);
+        $('phaseWarmupView').classList.toggle('hidden', !(showPhaseOverlay && state.phase === 'warmup'));
+        $('phaseWarmupView').classList.toggle('grid', showPhaseOverlay && state.phase === 'warmup');
+        $('phaseCooldownView').classList.toggle('hidden', !(showPhaseOverlay && (state.phase === 'cooldown' || state.phase === 'ready')));
+        $('phaseCooldownView').classList.toggle('grid', showPhaseOverlay && (state.phase === 'cooldown' || state.phase === 'ready'));
+        $('cockpitPage1').classList.toggle('hidden', showPhaseOverlay || tab !== 'full1');
+        $('cockpitPage1').classList.toggle('grid', !showPhaseOverlay && tab === 'full1');
+        $('cockpitPage2').classList.toggle('hidden', showPhaseOverlay || tab !== 'full2');
+        $('cockpitPage2').classList.toggle('grid', !showPhaseOverlay && tab === 'full2');
+        $('cockpitPage3').classList.toggle('hidden', showPhaseOverlay || tab !== 'full3');
+        $('cockpitPage3').classList.toggle('grid', !showPhaseOverlay && tab === 'full3');
+
+        $('idriveSplitArea').classList.toggle('hidden', !isNativeSplit);
+        $('idriveSplitArea').classList.toggle('flex', isNativeSplit);
+
+        $('aaArea').classList.toggle('hidden', isFull || isNativeSplit);
+        $('aaArea').classList.toggle('flex', !(isFull || isNativeSplit));
+        $('qnxSidebar').classList.toggle('hidden', !(tab === 'split' && !isNativeSplit));
+        $('qnxSidebar').classList.toggle('flex', tab === 'split' && !isNativeSplit);
+        $('spotifyCard').classList.toggle('hidden', tab === 'card');
+        $('spotifyCard').classList.toggle('flex', tab !== 'card');
+        $('coolwalkTelemetryCard').classList.toggle('hidden', tab !== 'card');
+        $('coolwalkTelemetryCard').classList.toggle('flex', tab === 'card');
+
+        [['btnPage1', 'full1'], ['btnPage2', 'full2'], ['btnPage3', 'full3']].forEach(([id, key]) => {
+          const active = tab === key;
+          $(id).style.borderColor = active ? '#008AC9' : '#1E252E';
+          $(id).style.background = active ? 'rgba(0,138,201,0.20)' : '#12161B';
+          $(id).style.color = active ? '#E6EDF3' : '#8B98A5';
+        });
+
+        $('railM').classList.toggle('ring-2', isFull);
+        $('railWaze').classList.toggle('ring-2', !isFull);
+
+        const resTag = isNativeFull ? '1280×480 Nativo' : '1208×480 AA';
+        $('huTitle').textContent =
+          isNativeSplit   ? 'Janela Lateral Nativa do iDrive 6 — GPS BMW (~812px) + M Telemetry (~444×426 QNX, Sem Celular)' :
+          tab === 'full1' ? `Cockpit M (${resTag}) · Página 1: PERFORMANCE (Branco Gelo → M Tricolore)` :
+          tab === 'full2' ? `Cockpit M (${resTag}) · Página 2: CHASSI & MOTOR (Pressão Óleo, Rail HPFP, Pneus & G-Meter)` :
+          tab === 'full3' ? `Cockpit M (${resTag}) · Página 3: DIAGNÓSTICO & SAÚDE N20 (Score, Alertas & Histórico)` :
+          tab === 'card'  ? 'Card Coolwalk (400×456) — Barras Segmentadas Branco Gelo → M Tricolore' :
+                            'Split-Screen M (1036×480 AA + 244×480 QNX) — Barras Segmentadas Branco Gelo → M Tricolore';
+        $('huNote').innerHTML =
+          isNativeSplit
+            ? '<strong>Janela Lateral Nativa do iDrive 6 (sem celular):</strong> ancora a QNX Surface 1282 no slot direito (<strong>~444×426</strong>) ao lado do <strong>GPS nativo da BMW</strong>, com Rádio FM/BT intacto e <strong>auto-hide na Ré/PDC</strong> (<code>g_gear==2</code> / <code>g_pdc==1</code>).'
+            : isNativeFull
+              ? '<strong>Modo IHM Nativa (sem celular):</strong> roda 100% no QNX (Surface 1282, <strong>1280×480</strong>). Atalho físico: <strong>Botão 8 / OPTION (1,5s)</strong> · Girar ZBE troca páginas 1↔2↔3 · <strong>BACK</strong> fecha · Auto-hide imediato na Ré/PDC. Logs em RAM → <code>/mnt/data/aa-logs/</code> (≤ 5 MB).'
+              : tab === 'full3'
+                ? 'Motor preventivo passivo em C++ no QNX + espelho no Samsung S25+ (<strong>N20HealthAnalyzer.kt</strong>): sincroniza via HTTP/TCP <strong>:52790</strong> e exporta <code>.csv</code> com datalog DME opcional (<strong>TelemetryCsvExporter.kt</strong>).'
+                : 'Barras segmentadas inclinadas (-14°) sempre visíveis em cinza apagado (#252D38 / redline #4A1C22) acendendo em <strong>Branco Gelo (#D8E2EC) → M Tricolore (#008AC9 → #1D63B8 → #E22718)</strong> com ponta branca!';
+        requestAnimationFrame(scaleHuStage);
+      }
+      renderValues();
+    }
+
+    function renderValues() {
+      const p = PROFILES[state.profile];
+      const dm = DRIVE_MODES[state.driveMode];
+      const frac = state.throttle / 100;
+      const isSport = state.driveMode === 'sport' || state.driveMode === 'sportplus';
+
+      const power = Math.round(p.maxP * (0.04 + 0.96 * Math.pow(frac, 1.05)));
+      const torque = Math.round(p.maxT * (0.12 + 0.88 * Math.min(1, frac * 1.15)));
+      const isEta = state.fuelMode === 'eta';
+      const cons = ((isEta ? 10.0 : 14.2) - frac * (isEta ? 5.5 : 8.1)).toFixed(1);
+      $('huScreen').style.filter = state.dimMode === 'night' ? 'brightness(0.72)' : 'none';
+      const fl = $('p3FuelLabel'); if (fl) { fl.textContent = isEta ? 'ETA' : 'GAS'; fl.style.color = isEta ? '#38BDF8' : '#22C55E'; }
+      const speed = Math.round(28 + frac * 172);
+      const gearNum = Math.min(8, Math.max(2, Math.round(2 + (1 - Math.abs(frac - 0.5)) * 4)));
+      const gearTxt = `${isSport ? 'S' : 'D'}${gearNum}`;
+      const rpmBase = isSport ? 1650 : 950;
+      const rpm = Math.round(rpmBase + frac * (6850 - rpmBase));
+      const boostMin = -0.55;
+      const boost = Math.round((boostMin + frac * (p.maxBoost - boostMin)) * 100) / 100;
+      const oilP = Math.round((1.6 + frac * 3.6) * 10) / 10;
+      const railBar = Math.round(65 + frac * 128);
+      const gLon = Math.round(((frac - 0.32) * 0.82) * 100) / 100;
+      const gLat = Math.round((Math.sin(state.t * 1.1) * (state.auto ? 0.42 : 0.18)) * 100) / 100;
+
+      if (power >= state.peakPower) state.peakPower = power; else state.peakPower = Math.max(power, state.peakPower - 1);
+      if (torque >= state.peakTorque) state.peakTorque = torque; else state.peakTorque = Math.max(torque, state.peakTorque - 1);
+      if (rpm >= state.peakRpm) state.peakRpm = rpm; else state.peakRpm = Math.max(rpm, state.peakRpm - 50);
+      if (boost >= state.peakBoost) state.peakBoost = boost; else state.peakBoost = Math.max(boost, Math.round((state.peakBoost - 0.015) * 100) / 100);
+      state.minBoost = Math.min(state.minBoost, boost);
+      state.minOilP = Math.min(state.minOilP, oilP);
+      state.maxOilP = Math.max(state.maxOilP, oilP);
+
+      const isCold = state.temp === 'cold';
+      const oilTemp = isCold ? 64 : 98;
+      const oilLong = isCold ? '64°C · FRIO' : '98°C · OK';
+      const oilColor = isCold ? '#38BDF8' : '#22C55E';
+      const isShift = rpm >= 6200;
+      const fmtB = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+
+      $('throttleLabel').textContent = `${state.throttle}%`;
+      $('topProfile').textContent = p.card;
+      $('cwProfileLabel').textContent = p.card;
+      $('sbProfile').textContent = p.label;
+      $('idProfileLabel').textContent = p.label;
+      $('phProfile').textContent = p.full;
+
+      applyDriveCard('top', dm, 5, 16);
+      applyDriveCard('cw', dm, 8, 22);
+      applyDriveCard('sb', dm, 6, 18);
+      applyDriveCard('id', dm, 8, 20);
+      applyDriveCard('ph', dm, 6, 16);
+
+      // Página 1 — PERFORMANCE
+      $('p1Rpm').textContent = rpm.toLocaleString('pt-BR');
+      $('p1Shift').textContent = isShift ? '▲ SHIFT!' : 'REDLINE 6.5k';
+      $('p1Shift').style.color = isShift ? '#FFFFFF' : '#8B98A5';
+      $('p1Shift').style.background = isShift ? '#E22718' : '#0B0D10';
+      $('p1Shift').style.borderColor = isShift ? '#E22718' : '#1E252E';
+      $('p1Gear').textContent = gearTxt;
+      $('p1Gear').style.color = isSport ? '#E22718' : '#008AC9';
+      $('p1Speed').textContent = speed;
+      $('p1Power').textContent = power;
+      $('p1PowerPeak').textContent = `pk ${state.peakPower} cv`;
+      $('p1Torque').textContent = torque;
+      $('p1TorquePeak').textContent = `pk ${state.peakTorque} Nm`;
+      $('scalePower').innerHTML = `<span>0</span><span>${Math.round(p.maxP * 0.25)}</span><span>${Math.round(p.maxP * 0.5)}</span><span>${Math.round(p.maxP * 0.75)}</span><span>${p.maxP} cv</span>`;
+      $('scaleTorque').innerHTML = `<span>0</span><span>${Math.round(p.maxT * 0.25)}</span><span>${Math.round(p.maxT * 0.5)}</span><span>${Math.round(p.maxT * 0.75)}</span><span>${p.maxT} Nm</span>`;
+
+      updateSegBar('barRpm', 36, rpm / 7000, state.peakRpm / 7000, 6200 / 7000);
+      updateSegBar('barPower', 28, power / p.maxP, state.peakPower / p.maxP, 0.88);
+      updateSegBar('barTorque', 28, torque / p.maxT, state.peakTorque / p.maxT, 0.90);
+
+      $('p1Boost').textContent = fmtB(boost);
+      $('p1Boost').style.color = boost < 0 ? '#38BDF8' : '#E6EDF3';
+      $('p1BoostMax').innerHTML = `${fmtB(state.peakBoost)} <span class="text-[13px] font-normal" style="color:#8B98A5;">bar</span>`;
+      $('p1BoostMin').innerHTML = `${fmtB(state.minBoost)} <span class="text-[13px] font-normal" style="color:#8B98A5;">bar</span>`;
+      const zeroFrac = Math.abs(boostMin) / (p.maxBoost - boostMin);
+      const boostFrac = (boost - boostMin) / (p.maxBoost - boostMin);
+      updateRadialArc('arcBoost', 32, boostFrac, zeroFrac, `${boostMin.toFixed(1)}`, '0.0', `+${p.maxBoost.toFixed(2)}`, 'boost');
+
+      $('p1Oil').textContent = `${oilTemp}°C`;
+      $('p1Oil').style.color = oilColor;
+      updateSegBar('barOil', 22, (oilTemp - 50) / 80, null, 0.82, () => oilColor);
+      updateSegBar('barCoolant', 22, (91 - 50) / 70, null, 0.84, () => '#22C55E');
+
+      // Página 2 — CHASSI & MOTOR
+      $('p2OilPress').textContent = oilP.toFixed(1);
+      $('p2OilMin').innerHTML = `${state.minOilP.toFixed(1)} <span class="text-[12px]" style="color:#8B98A5;">bar</span>`;
+      $('p2OilMax').innerHTML = `${state.maxOilP.toFixed(1)} <span class="text-[12px]" style="color:#8B98A5;">bar</span>`;
+      updateRadialArc('arcOilP', 32, oilP / 6.0, null, '0', '3.0', '6.0', 'oil');
+
+      $('p2Rail').textContent = railBar;
+      updateSegBar('barRail', 24, railBar / 200, null, 0.90);
+
+      const isRdc = state.tpms === 'rdc';
+      $('p2TpmsBadge').textContent = isRdc ? 'RDC S2VB' : 'RPA ABS';
+      $('p2TpmsSummary').textContent = isRdc ? '4 Rodas OK · Pressão e Temp.' : 'RPA ATIVO · 4 Rodas OK (ABS)';
+      if (isRdc) {
+        $('tireFLMain').textContent = '32.5'; $('tireFLSub').textContent = 'psi · 39°C';
+        $('tireFRMain').textContent = '32.5'; $('tireFRSub').textContent = 'psi · 38°C';
+        $('tireRLMain').textContent = '34.8'; $('tireRLSub').textContent = 'psi · 41°C';
+        $('tireRRMain').textContent = '35.0'; $('tireRRSub').textContent = 'psi · 41°C';
+      } else {
+        ['FL', 'FR', 'RL', 'RR'].forEach((w) => { $(`tire${w}Main`).textContent = 'OK'; $(`tire${w}Sub`).textContent = 'RPA ABS'; });
+      }
+
+      const gx = 60 + Math.max(-44, Math.min(44, gLat * 48));
+      const gy = 60 - Math.max(-44, Math.min(44, gLon * 48));
+      $('gDot').setAttribute('cx', gx.toFixed(1));
+      $('gDot').setAttribute('cy', gy.toFixed(1));
+      $('p2GLat').textContent = `${gLat >= 0 ? '+' : ''}${gLat.toFixed(2)} G`;
+      $('p2GLon').textContent = `${gLon >= 0 ? '+' : ''}${gLon.toFixed(2)} G`;
+      $('p2Cons').textContent = `${cons} km/L`;
+      updateSegBar('barFuel', 20, 43 / 60, null, null, () => '#008AC9');
+      updateSegBar('barBatt', 20, (14.4 - 11.5) / 3.5, null, null, () => '#22C55E');
+
+      // Card Coolwalk + Split-Screen (Segmentadas OEM)
+      const phaseOilText = state.phase === 'warmup' ? '48°C · LIM 3k'
+        : state.phase === 'cooldown' ? `COOL-DOWN ${state.cooldownRem}s`
+        : state.phase === 'ready' ? '✓ OK DESLIGAR'
+        : oilLong;
+      const phaseOilColor = state.phase === 'warmup' ? '#38BDF8'
+        : state.phase === 'cooldown' ? '#FF5A00'
+        : state.phase === 'ready' ? '#22C55E'
+        : oilColor;
+      const pulseFlag = isCold || state.phase === 'warmup' || state.phase === 'cooldown';
+
+      $('cwPower').textContent = power; $('cwPowerPeak').textContent = `pk ${state.peakPower} cv`;
+      $('cwTorque').textContent = torque; $('cwTorquePeak').textContent = `pk ${state.peakTorque} Nm`;
+      $('cwCons').textContent = `${cons} km/L`; $('cwTemp').textContent = phaseOilText; $('cwTemp').style.color = phaseOilColor;
+      $('cwTemp').classList.toggle('pulse-cold', pulseFlag);
+      updateSegBar('barCwPower', 24, power / p.maxP, state.peakPower / p.maxP, 0.88);
+      updateSegBar('barCwTorque', 24, torque / p.maxT, state.peakTorque / p.maxT, 0.90);
+
+      $('sbPower').textContent = power; $('sbPowerPeak').textContent = `pk ${state.peakPower}`;
+      $('sbTorque').textContent = torque; $('sbTorquePeak').textContent = `pk ${state.peakTorque}`;
+      $('sbCons').textContent = `${cons} km/L`; $('sbTemp').textContent = phaseOilText; $('sbTemp').style.color = phaseOilColor;
+      $('sbTemp').classList.toggle('pulse-cold', pulseFlag);
+      updateSegBar('barSbPower', 18, power / p.maxP, state.peakPower / p.maxP, 0.88);
+      updateSegBar('barSbTorque', 18, torque / p.maxT, state.peakTorque / p.maxT, 0.90);
+
+      // Janela Lateral Nativa iDrive 6 (444×426)
+      $('idPower').textContent = power; $('idPowerPeak').textContent = `pk ${state.peakPower} cv`;
+      $('idTorque').textContent = torque; $('idTorquePeak').textContent = `pk ${state.peakTorque} Nm`;
+      $('idCons').textContent = `${cons} km/L`; $('idTemp').textContent = phaseOilText; $('idTemp').style.color = phaseOilColor;
+      $('idTemp').classList.toggle('pulse-cold', pulseFlag);
+      updateSegBar('barIdPower', 24, power / p.maxP, state.peakPower / p.maxP, 0.88);
+      updateSegBar('barIdTorque', 24, torque / p.maxT, state.peakTorque / p.maxT, 0.90);
+
+      // Overlay de Fase Térmica (WARMUP / COOLDOWN / READY_OFF)
+      const warmOil = Math.min(74, 48 + Math.round(frac * 20));
+      const warmLimit = warmOil < 55 ? 3000 : 3500;
+      const warmPct = Math.max(5, Math.min(100, Math.round(((warmOil - 30) / 45) * 100)));
+      const warmRpm = Math.min(4400, 820 + Math.round(frac * 2800));
+      $('pwOilVal').textContent = `${warmOil}°C`;
+      $('pwCoolVal').textContent = `${Math.min(82, 58 + Math.round(frac * 22))}°C`;
+      $('pwRpmBadge').textContent = `LIMITE ${warmLimit.toLocaleString('pt-BR')} RPM`;
+      $('pwProgressPct').textContent = `${warmPct}%`;
+      updateSegBar('barWarmupOil', 26, warmPct / 100, null, null, (f) => f < 0.45 ? '#38BDF8' : f < 0.80 ? '#D8E2EC' : '#22C55E');
+      const rpmOver = warmRpm > warmLimit;
+      $('pwRpmStatus').textContent = `${warmRpm.toLocaleString('pt-BR')} / ${warmLimit.toLocaleString('pt-BR')} RPM${rpmOver ? ' · ALERTA!' : ''}`;
+      $('pwRpmStatus').style.color = rpmOver ? '#EF4444' : '#22C55E';
+      updateSegBar('barWarmupRpm', 26, warmRpm / 5000, null, warmLimit / 5000, (f) => f >= warmLimit / 5000 ? '#EF4444' : '#38BDF8');
+
+      const isReady = state.phase === 'ready';
+      const cdFrac = isReady ? 1 : Math.max(0, Math.min(1, (45 - state.cooldownRem) / 45));
+      const cdCol = isReady ? '#22C55E' : '#FF5A00';
+      $('pcArcCard').style.borderColor = cdCol;
+      $('pcModeBadge').style.borderColor = cdCol;
+      $('pcModeBadge').style.color = cdCol;
+      $('pcModeBadge').textContent = isReady ? 'LIBERADO' : 'TURBINA TD04L';
+      $('pcCountLabel').textContent = isReady ? 'CONCLUÍDO' : 'AGUARDAR';
+      $('pcCountVal').textContent = isReady ? '✓ OK' : `${state.cooldownRem}s`;
+      $('pcCountVal').style.color = cdCol;
+      $('pcCountSub').textContent = isReady ? 'pode desligar' : 'marcha lenta';
+      $('pcArcFooter').textContent = isReady ? '✓ OK PARA DESLIGAR O MOTOR' : 'MANTER MOTOR LIGADO EM P';
+      $('pcArcFooter').style.color = cdCol;
+      $('pcTitle').textContent = isReady ? '✓ MOTOR ESTABILIZADO — PODE DESLIGAR' : 'COOL-DOWN EM P · TURBINA TD04L';
+      $('pcTitle').style.color = cdCol;
+      $('pcOil').textContent = isReady ? '104°C' : '114°C';
+      $('pcOil').style.color = isReady ? '#22C55E' : '#FF5A00';
+      $('pcCool').textContent = isReady ? '90°C' : '94°C';
+      updateRadialArc('arcCooldown', 32, cdFrac, null, '45s', '22s', 'OK', 'cooldown');
+
+      // Phone
+      $('phPower').textContent = power; $('phTorque').textContent = torque;
+      $('phOilP').textContent = `${oilP.toFixed(1)} bar`; $('phRail').textContent = `${railBar} bar`;
+
+      // Página 3 — DIAGNÓSTICO & SAÚDE N20
+      renderDiagnostics(cons);
+    }
+
+    function renderDiagnostics(currentCons) {
+      const isWarn = state.diagMode === 'warn';
+      const score = isWarn ? 68 : 96;
+      const scoreCol = isWarn ? '#FF5A00' : '#22C55E';
+      const scoreLabel = isWarn ? 'ATENÇÃO' : 'SAUDÁVEL';
+
+      $('p3ScoreVal').textContent = String(score);
+      $('p3ScoreVal').style.color = scoreCol;
+      $('p3ScoreLabel').textContent = scoreLabel;
+      $('p3ScoreLabel').style.color = scoreCol;
+      $('p3ScoreBadge').style.borderColor = scoreCol;
+      $('p3ScoreBadge').style.color = scoreCol;
+      $('p3ScoreBadge').textContent = isWarn ? '3 VERIFICAÇÕES' : 'PASSIVO · LOCAL';
+      updateRadialArc('arcHealth', 32, score / 100, null, '0', '50', '100', 'health');
+
+      const subsystems = isWarn ? [
+        { name: 'Térmico N20', val: 'ATENÇÃO · 2× frio', col: '#FF5A00' },
+        { name: 'Elétrica AGM', val: 'ALERTA · 11.9V', col: '#EF4444' },
+        { name: 'Pneus & Chassi', val: 'ATENÇÃO · TD 27.5', col: '#FF5A00' },
+        { name: 'DME / Pressões', val: 'OK · 0 DTC', col: '#22C55E' }
+      ] : [
+        { name: 'Térmico N20', val: 'OK · 98°C', col: '#22C55E' },
+        { name: 'Elétrica AGM', val: 'OK · 14.4V', col: '#22C55E' },
+        { name: 'Pneus & Chassi', val: state.tpms === 'rdc' ? 'OK · RDC' : 'OK · RPA', col: '#22C55E' },
+        { name: 'DME / Pressões', val: 'OK · 0 DTC', col: '#22C55E' }
+      ];
+      $('p3Subsystems').innerHTML = subsystems.map((s) => `
+        <div class="rounded-[4px] bg-[#0B0D10] border border-[#1E252E] px-3 py-1.5 flex items-center justify-between text-[12px]">
+          <span class="flex items-center gap-2 font-semibold" style="color:#D3E4F2;">
+            <span class="w-2 h-2 rounded-full shrink-0" style="background:${s.col};"></span>${s.name}
+          </span>
+          <span class="font-mono font-bold tabular" style="color:${s.col};">${s.val}</span>
+        </div>
+      `).join('');
+
+      const alerts = isWarn ? [
+        { title: 'Bateria AGM Baixa (Repouso)', detail: '11.9V ao ligar — avaliar carga, IBS ou fim de vida', col: '#EF4444' },
+        { title: 'Pneu TD Abaixo do Ideal', detail: '27.5 psi (−7.3 psi vs TE) · verificar calibragem/furo', col: '#FF5A00' },
+        { title: 'Giro Alto com Óleo Frio', detail: '2 picos > 3.500 RPM com óleo < 75°C nesta viagem', col: '#FF5A00' },
+        { title: 'Termostática & Arrefec.', detail: 'OK · 85°C em 6m40s · bomba d\'água estável', col: '#22C55E' }
+      ] : [
+        { title: 'Termostática OK', detail: 'Aqueceu até 85°C em 6m40s (faixa normal N20)', col: '#22C55E' },
+        { title: 'Proteção Óleo Frio', detail: '0 acelerações > 3.500 RPM abaixo de 75°C', col: '#22C55E' },
+        { title: 'Bateria AGM Estável', detail: '14.4V em carga · 12.6V em repouso na partida', col: '#22C55E' },
+        { title: 'Códigos DTC Ativos', detail: '0 falhas registradas na leitura local passiva', col: '#22C55E' }
+      ];
+      $('p3AlertCount').textContent = isWarn ? '3 ALERTAS' : '0 ALERTAS';
+      $('p3AlertCount').style.borderColor = scoreCol;
+      $('p3AlertCount').style.color = scoreCol;
+      $('p3AlertsList').innerHTML = alerts.map((a) => `
+        <div class="relative overflow-hidden rounded-[4px] bg-[#0B0D10] border border-[#1E252E] pl-3.5 pr-2.5 py-2 flex flex-col justify-center flex-1">
+          <span class="absolute left-0 top-0 bottom-0 w-[4px]" style="background:${a.col};"></span>
+          <div class="text-[13px] font-black leading-tight" style="color:#E6EDF3;">${a.title}</div>
+          <div class="text-[12px] leading-snug mt-0.5" style="color:#8B98A5;">${a.detail}</div>
+        </div>
+      `).join('');
+
+      const liveVal = Number(currentCons) || 10.2;
+      const trips = [
+        { lbl: 'V1', val: 11.8, warn: false },
+        { lbl: 'V2', val: 12.1, warn: false },
+        { lbl: 'V3', val: 10.9, warn: false },
+        { lbl: 'V4', val: 11.5, warn: false },
+        { lbl: 'V5', val: isWarn ? 8.6 : 11.3, warn: isWarn },
+        { lbl: 'V6', val: 12.0, warn: false },
+        { lbl: 'HJ', val: liveVal, warn: isWarn && liveVal < 9.5 }
+      ];
+      const avgHist = (trips.reduce((s, x) => s + x.val, 0) / trips.length).toFixed(1);
+      $('p3AvgHist').textContent = `${avgHist} km/L`;
+      $('p3PeakOil').textContent = isWarn ? '117°C' : '103°C';
+      $('p3PeakOil').style.color = isWarn ? '#FF5A00' : '#22C55E';
+      $('p3PeakCool').textContent = isWarn ? '99°C' : '94°C';
+      $('p3PeakCool').style.color = isWarn ? '#FF5A00' : '#22C55E';
+      $('p3PeakSession').textContent = `${(state.peakRpm / 1000).toFixed(1)}k · ${state.peakPower}cv`;
+
+      $('p3TripChart').innerHTML = trips.map((tr) => {
+        const segTotal = 10;
+        const lit = Math.max(1, Math.min(segTotal, Math.round((tr.val / 14.0) * segTotal)));
+        let segs = '';
+        for (let i = segTotal - 1; i >= 0; i--) {
+          let bg = '#252D38';
+          if (i < lit) {
+            if (tr.warn) bg = i === lit - 1 ? '#FFFFFF' : '#FF5A00';
+            else {
+              const f = i / Math.max(1, segTotal - 1);
+              bg = i === lit - 1 ? '#FFFFFF' : (f < 0.30 ? '#D8E2EC' : f < 0.65 ? '#008AC9' : '#22C55E');
+            }
+          }
+          segs += `<span class="block w-full h-[6px] rounded-[1px]" style="background:${bg};"></span>`;
+        }
+        return `
+          <div class="flex flex-col items-center justify-end gap-1 h-full">
+            <span class="text-[12px] font-mono tabular leading-none" style="color:${tr.warn ? '#FF5A00' : '#D3E4F2'};">${tr.val.toFixed(1)}</span>
+            <div class="w-full flex flex-col gap-[3px]">${segs}</div>
+            <span class="text-[12px] font-mono leading-none mt-0.5" style="color:#8B98A5;">${tr.lbl}</span>
+          </div>
+        `;
+      }).join('');
+
+      // Phone: Correção de ignição por cilindro (C1-C4)
+      const cylPulls = isWarn
+        ? [{ id: 'C1', v: 0.0 }, { id: 'C2', v: -1.2 }, { id: 'C3', v: -3.8 }, { id: 'C4', v: -0.8 }]
+        : [{ id: 'C1', v: 0.0 }, { id: 'C2', v: -0.4 }, { id: 'C3', v: 0.0 }, { id: 'C4', v: -0.8 }];
+      const cylGrid = $('phCylGrid');
+      if (cylGrid) {
+        cylGrid.innerHTML = cylPulls.map((c) => {
+          const col = c.v <= -3.0 ? '#EF4444' : c.v <= -1.2 ? '#FF5A00' : '#22C55E';
+          const border = c.v <= -3.0 ? '#EF4444' : c.v <= -1.2 ? '#FF5A00' : '#1E252E';
+          return `<div class="rounded-[4px] bg-[#0B0D10] border px-1.5 py-1.5 text-center" style="border-color:${border};">
+            <div class="text-[10px] font-bold" style="color:#8B98A5;">${c.id}</div>
+            <div class="text-xs font-mono font-black tabular" style="color:${col};">${c.v.toFixed(1)}°</div>
+          </div>`;
+        }).join('');
+      }
+    }
+
+    function updateGroup(sel, key, val, colorFn) {
+      document.querySelectorAll(sel).forEach((b) => {
+        const active = b.dataset[key] === val;
+        const c = colorFn ? colorFn(b.dataset[key]) : '#008AC9';
+        b.style.borderColor = active ? c : 'var(--border)';
+        b.style.backgroundColor = active ? 'rgba(0,138,201,0.16)' : 'var(--background)';
+      });
+    }
+    function updateDriveModeCards() {
+      document.querySelectorAll('.dmode-card').forEach((b) => {
+        const dm = DRIVE_MODES[b.dataset.dmode];
+        const active = b.dataset.dmode === state.driveMode;
+        b.style.borderColor = active ? dm.border : '#1E252E';
+        b.style.backgroundImage = active ? dm.wash : 'none';
+        b.style.opacity = active ? '1' : '0.68';
+      });
+    }
+
+    document.querySelectorAll('.tab-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    document.querySelectorAll('.jump-btn').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.jump)));
+    $('btnPage1').addEventListener('click', () => setTab('full1'));
+    $('btnPage2').addEventListener('click', () => setTab('full2'));
+    $('btnPage3').addEventListener('click', () => setTab('full3'));
+    $('railM').addEventListener('click', () => setTab('full1'));
+    $('railWaze').addEventListener('click', () => setTab('card'));
+    $('coolwalkTelemetryCard').addEventListener('click', () => setTab('full1'));
+
+    document.querySelectorAll('.prof-btn').forEach((b) => b.addEventListener('click', () => {
+      state.profile = b.dataset.profile; state.peakPower = 0; state.peakTorque = 0; state.peakRpm = 0; state.peakBoost = 0;
+      updateGroup('.prof-btn', 'profile', state.profile); renderValues();
+    }));
+    document.querySelectorAll('.temp-btn').forEach((b) => b.addEventListener('click', () => {
+      state.temp = b.dataset.temp;
+      updateGroup('.temp-btn', 'temp', state.temp, (v) => v === 'cold' ? '#38BDF8' : '#22C55E'); renderValues();
+    }));
+    document.querySelectorAll('.tpms-btn').forEach((b) => b.addEventListener('click', () => {
+      state.tpms = b.dataset.tpms; updateGroup('.tpms-btn', 'tpms', state.tpms); renderValues();
+    }));
+    function setPhase(phase) {
+      state.phase = phase;
+      if (phase === 'cooldown') state.cooldownRem = 45;
+      updateGroup('.phase-btn', 'phase', state.phase, (v) => v === 'warmup' ? '#38BDF8' : v === 'cooldown' ? '#FF5A00' : v === 'ready' ? '#22C55E' : '#008AC9');
+      setTab(state.tab);
+    }
+    document.querySelectorAll('.phase-btn').forEach((b) => b.addEventListener('click', () => setPhase(b.dataset.phase)));
+    $('btnSkipPhase1').addEventListener('click', () => setPhase('active'));
+    $('btnSkipPhase2').addEventListener('click', () => setPhase('active'));
+    document.querySelectorAll('.host-btn').forEach((b) => b.addEventListener('click', () => {
+      state.hostMode = b.dataset.host;
+      updateGroup('.host-btn', 'host', state.hostMode);
+      setTab(state.tab);
+    }));
+    document.querySelectorAll('.dim-btn').forEach((b) => b.addEventListener('click', () => {
+      state.dimMode = b.dataset.dim;
+      updateGroup('.dim-btn', 'dim', state.dimMode, (v) => v === 'night' ? '#38BDF8' : '#008AC9');
+      renderValues();
+    }));
+    document.querySelectorAll('.fuel-btn').forEach((b) => b.addEventListener('click', () => {
+      state.fuelMode = b.dataset.fuel;
+      updateGroup('.fuel-btn', 'fuel', state.fuelMode, (v) => v === 'eta' ? '#38BDF8' : '#22C55E');
+      renderValues();
+    }));
+    document.querySelectorAll('.diag-btn').forEach((b) => b.addEventListener('click', () => {
+      state.diagMode = b.dataset.diag;
+      updateGroup('.diag-btn', 'diag', state.diagMode, (v) => v === 'warn' ? '#FF5A00' : '#22C55E');
+      renderValues();
+    }));
+    $('phExportBtn').addEventListener('click', () => {
+      const msg = $('phExportMsg');
+      msg.textContent = '✓ trip_20261231_n20.csv pronto para compartilhar';
+      msg.classList.remove('hidden');
+    });
+    document.querySelectorAll('.dmode-card').forEach((b) => b.addEventListener('click', () => {
+      state.driveMode = b.dataset.dmode; updateDriveModeCards(); renderValues();
+    }));
+    $('throttle').addEventListener('input', (e) => {
+      state.auto = false; $('autoBtn').textContent = 'Auto'; $('autoBtn').style.borderColor = 'var(--border)';
+      state.throttle = Number(e.target.value); renderValues();
+    });
+    $('autoBtn').addEventListener('click', () => {
+      state.auto = !state.auto; $('autoBtn').textContent = state.auto ? 'Parar' : 'Auto';
+      $('autoBtn').style.borderColor = state.auto ? '#E22718' : 'var(--border)';
+    });
+
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(scaleHuStage).observe($('huStageWrap'));
+    window.addEventListener('resize', scaleHuStage);
+
+    setInterval(() => {
+      if (state.phase !== 'cooldown') return;
+      if (state.cooldownRem > 1) {
+        state.cooldownRem -= 1;
+        renderValues();
+      } else {
+        state.cooldownRem = 0;
+        setPhase('ready');
+      }
+    }, 1000);
+
+    setInterval(() => {
+      if (!state.auto) return;
+      state.t += 0.14;
+      const wave = 0.5 + 0.35 * Math.sin(state.t) + 0.15 * Math.sin(state.t * 2.3);
+      state.throttle = Math.max(5, Math.min(100, Math.round(wave * 100)));
+      $('throttle').value = String(state.throttle);
+      renderValues();
+    }, 120);
+
+    updateGroup('.prof-btn', 'profile', state.profile);
+    updateGroup('.temp-btn', 'temp', state.temp, (v) => v === 'cold' ? '#38BDF8' : '#22C55E');
+    updateGroup('.tpms-btn', 'tpms', state.tpms);
+    updateGroup('.host-btn', 'host', state.hostMode);
+    updateGroup('.dim-btn', 'dim', state.dimMode, (v) => v === 'night' ? '#38BDF8' : '#008AC9');
+    updateGroup('.fuel-btn', 'fuel', state.fuelMode, (v) => v === 'eta' ? '#38BDF8' : '#22C55E');
+    updateGroup('.phase-btn', 'phase', state.phase, (v) => v === 'warmup' ? '#38BDF8' : v === 'cooldown' ? '#FF5A00' : v === 'ready' ? '#22C55E' : '#008AC9');
+    updateGroup('.diag-btn', 'diag', state.diagMode, (v) => v === 'warn' ? '#FF5A00' : '#22C55E');
+    updateDriveModeCards();
+    setTab('full1');
+    scaleHuStage();
+  </script>
+</body>
+</html>

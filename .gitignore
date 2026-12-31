@@ -1,0 +1,45 @@
+# Backups da central BMW & arquivos de sistema (NUNCA subir)
+backups/
+*.raw
+pf*.conf
+system-inventory.txt
+
+# Logs de captura do carro (podem conter VIN, MAC ou SSID)
+logs/
+*.log
+*.pcap
+*.csv
+
+# Maquinas virtuais, ISOs, QNX SDP proprietario e binarios compilados
+vm/
+vm-entrada/
+builds/
+*.iso
+*.vdi
+*.vmdk
+*.7z
+*.zip
+nbt-aad*
+
+# Credenciais, chaves SSH e scripts temporarios
+*.pem
+*.key
+*.ppk
+*_askpass*
+.env
+.env.*
+
+# Android / Gradle / IDE
+.gradle/
+.idea/
+build/
+**/build/
+*.apk
+*.aab
+*.iml
+local.properties
+
+# Sistema Operacional
+.DS_Store
+Thumbs.db
+desktop.ini

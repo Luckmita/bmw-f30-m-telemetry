@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Definir namespace = "com.bmw.f30telemetry" em app/build.gradle.kts (AGP 8+). -->
+
+    <!-- Rede local Wi-Fi do carro (172.16.224.1:52780) + ForegroundService connectedDevice. ZERO AudioFocus. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+
+    <application
+        android:allowBackup="false"
+        android:label="BMW M Telemetry"
+        android:supportsRtl="true"
+        android:theme="@android:style/Theme.Material.NoActionBar">
+
+        <!-- Metadata obrigatoria do Android Auto -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+        <meta-data
+            android:name="androidx.car.app.minCarApiLevel"
+            android:value="6" />
+
+        <!-- ForegroundService mantem UDP bindSocket ativo com tela do S25+ apagada no bolso -->
+        <service
+            android:name=".net.TelemetryBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="connectedDevice" />
+
+        <!-- Tela no Android Auto (categoria IOT: painel rapido + botoes de 1 toque para modo de exibicao) -->
+        <service
+            android:name=".auto.TelemetryCarAppService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="androidx.car.app.CarAppService" />
+                <category android:name="androidx.car.app.category.IOT" />
+            </intent-filter>
+        </service>
+
+        <!-- Modo Card Coolwalk (MediaBrowserService SEM solicitar AudioFocus) -->
+        <service
+            android:name=".media.TelemetryMediaService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
+        <!-- ContentProvider local para arte 512x512 (nao-exportado; acesso concedido por URI grant) -->
+        <provider
+            android:name=".media.TelemetryArtProvider"
+            android:authorities="${applicationId}.art"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
+        <!-- FileProvider seguro para compartilhar logs .csv (Excel / Datazap.me) -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+    </application>
+
+</manifest>
