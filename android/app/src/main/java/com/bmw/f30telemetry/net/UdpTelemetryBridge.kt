@@ -363,12 +363,16 @@ class UdpTelemetryBridge(
         }, "udp-telemetry-rx").apply { isDaemon = true }.start()
     }
 
-    fun stop() {
+    fun stopListening() {
         running = false
         synchronized(socketLock) {
             rxSocket?.close()
             rxSocket = null
         }
+    }
+
+    fun stop() {
+        stopListening()
         txExecutor.shutdownNow()
     }
 

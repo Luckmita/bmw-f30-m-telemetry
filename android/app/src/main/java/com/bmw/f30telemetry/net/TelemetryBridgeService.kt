@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -13,6 +14,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import com.bmw.f30telemetry.R
 import com.bmw.f30telemetry.model.TelemetryRepository
 import java.util.concurrent.Executors
@@ -58,12 +60,12 @@ class TelemetryBridgeService : Service() {
             }
             ACTION_START_DEMO -> {
                 demoMode = true
-                startForeground(NOTIF_ID, buildNotification("Modo Simulacao N20 ativo"))
+                promoteForeground("Modo Simulacao N20 ativo")
                 startDemoLoop()
             }
             else -> {
                 demoMode = false
-                startForeground(NOTIF_ID, buildNotification("Conectando a BMW NBT Evo (172.16.224.1:52780)..."))
+                promoteForeground("Conectando a BMW NBT Evo (172.16.224.1:52780)...")
                 registerCarWifiCallback()
                 startLiveBridge()
             }
@@ -111,7 +113,7 @@ class TelemetryBridgeService : Service() {
     }
 
     private fun startDemoLoop() {
-        bridge.stop()
+        bridge.stopListening()
         scheduler?.shutdownNow()
         val exec = Executors.newSingleThreadScheduledExecutor()
         scheduler = exec
@@ -134,6 +136,15 @@ class TelemetryBridgeService : Service() {
             }
             mgr.createNotificationChannel(channel)
         }
+    }
+
+    private fun promoteForeground(text: String) {
+        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
+        } else {
+            0
+        }
+        ServiceCompat.startForeground(this, NOTIF_ID, buildNotification(text), type)
     }
 
     private fun buildNotification(text: String): Notification {

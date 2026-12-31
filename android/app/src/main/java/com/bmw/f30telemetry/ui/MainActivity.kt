@@ -12,6 +12,8 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.bmw.f30telemetry.export.TelemetryCsvExporter
 import com.bmw.f30telemetry.model.DisplayMode
 import com.bmw.f30telemetry.model.FuelType
@@ -47,6 +49,11 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B0D10"))
             setPadding(42, 64, 42, 48)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, windowInsets ->
+            val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(42, 32 + insets.top, 42, 48 + insets.bottom)
+            windowInsets
         }
 
         val title = TextView(this).apply {
@@ -121,8 +128,7 @@ class MainActivity : AppCompatActivity() {
         })
 
         root.addView(makeButton("Parar Servico", "#2A1618") {
-            val i = Intent(this, TelemetryBridgeService::class.java).setAction(TelemetryBridgeService.ACTION_STOP)
-            startService(i)
+            stopService(Intent(this, TelemetryBridgeService::class.java))
         })
 
         val scroll = ScrollView(this).apply { addView(root) }

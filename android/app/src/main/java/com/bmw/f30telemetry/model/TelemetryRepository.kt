@@ -34,27 +34,27 @@ object TelemetryRepository {
     fun currentState(): TelemetryState = _state.value
 
     fun updateState(newState: TelemetryState) {
-        val report = analyzer.update(newState)
-        val enriched = newState.copy(cockpitPhase = report.cockpitPhase)
-        _state.value = enriched
-        _health.value = report
-
         val now = System.currentTimeMillis()
-        if (now - lastLogMs >= 1000L) {
-            lastLogMs = now
-            synchronized(logLock) {
+        val (enriched, report) = synchronized(logLock) {
+            val rep = analyzer.update(newState)
+            val enr = newState.copy(cockpitPhase = rep.cockpitPhase)
+            if (now - lastLogMs >= 1000L) {
+                lastLogMs = now
                 if (logBuffer.size >= MAX_LOG_ROWS) logBuffer.removeFirst()
                 logBuffer.addLast(
                     MergedLogRow(
                         timestampMs = now,
                         tripId = tripId,
-                        state = enriched,
+                        state = enr,
                         dme = null,
-                        healthScore = report.score
+                        healthScore = rep.score
                     )
                 )
             }
+            enr to rep
         }
+        _state.value = enriched
+        _health.value = report
     }
 
     fun setFuelType(fuelType: FuelType) {
