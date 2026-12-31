@@ -51,7 +51,10 @@ public:
           cooldownRemainingSec_(0),
           lastSecMs_(0),
           wasPark_(false),
-          ramRows_(0) {
+          ramRows_(0),
+          hasRemoteMode_(false),
+          remoteDisplayMode_((uint8_t)kTelemetryOff),
+          remoteCockpitFocus_(false) {
         pthread_mutex_init(&lock_, NULL);
         memset(&peerAddr_, 0, sizeof(peerAddr_));
     }
@@ -175,12 +178,22 @@ public:
         pthread_mutex_unlock(&lock_);
     }
 
-    // Thread-safe snapshot for native QNX Surface 1282 OSD renderer.
+    // Thread-safe snapshot for native QNX Surface 1285 OSD renderer.
     NbtTelemetryPacket snapshot() {
         pthread_mutex_lock(&lock_);
         NbtTelemetryPacket copy = collector_.packet();
         pthread_mutex_unlock(&lock_);
         return copy;
+    }
+
+    // Thread-safe accessor for last display mode / cockpit focus command received over UDP.
+    bool getRemoteOsdRequest(uint8_t& outMode, bool& outCockpitFocus) {
+        pthread_mutex_lock(&lock_);
+        const bool has = hasRemoteMode_;
+        outMode = remoteDisplayMode_;
+        outCockpitFocus = remoteCockpitFocus_;
+        pthread_mutex_unlock(&lock_);
+        return has;
     }
 
 private:
@@ -239,8 +252,16 @@ private:
             NbtTelemetryPacket& p = collector_.mutablePacket();
             if (cmd.cmdType == kTelCmdSetDisplayMode) {
                 p.displayMode = cmd.displayMode;
+                remoteDisplayMode_ = cmd.displayMode;
+                hasRemoteMode_ = true;
+                if (cmd.displayMode != (uint8_t)kTelemetryFullCockpit) {
+                    remoteCockpitFocus_ = false;
+                    p.cockpitFocused = 0;
+                }
             } else if (cmd.cmdType == kTelCmdSetCockpitFocus) {
                 p.cockpitFocused = cmd.cockpitFocused ? 1 : 0;
+                remoteCockpitFocus_ = (cmd.cockpitFocused != 0);
+                hasRemoteMode_ = true;
             }
             pthread_mutex_unlock(&lock_);
 
@@ -376,6 +397,9 @@ private:
     uint32_t lastSecMs_;
     bool wasPark_;
     uint32_t ramRows_;
+    bool hasRemoteMode_;
+    uint8_t remoteDisplayMode_;
+    bool remoteCockpitFocus_;
 };
 
 } // namespace car
