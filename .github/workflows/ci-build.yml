@@ -1,0 +1,55 @@
+name: CI - C++ Protocol Tests & Android APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  cpp-protocol-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Compile & run C++98 protocol/MOST/ZBE unit tests
+        run: |
+          mkdir -p /tmp/test-include/car
+          cp qnx-protocol/telemetry_protocol.hpp /tmp/test-include/car/
+          cp qnx-protocol/f30_most_telemetry.hpp /tmp/test-include/car/
+          cp qnx-protocol/zbe_gestures.hpp /tmp/test-include/car/
+          g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_telemetry_protocol.cpp -o /tmp/test_telemetry_protocol
+          g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_f30_most_telemetry.cpp -o /tmp/test_f30_most_telemetry
+          g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_zbe_gestures.cpp -o /tmp/test_zbe_gestures
+          /tmp/test_telemetry_protocol
+          /tmp/test_f30_most_telemetry
+          /tmp/test_zbe_gestures
+
+  android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Build Debug APK
+        working-directory: android
+        run: gradle assembleDebug --no-daemon
+
+      - name: Upload Debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bmw-f30-m-telemetry-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk

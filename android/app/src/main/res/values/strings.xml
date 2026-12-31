@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BMW M Telemetry</string>
+    <string name="channel_bridge_name">Telemetria BMW F30 (UDP)</string>
+    <string name="channel_bridge_desc">Mantém a leitura em tempo real da NBT Evo via Wi-Fi sem pausar sua música.</string>
+</resources>
