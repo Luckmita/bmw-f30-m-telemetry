@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
@@ -66,6 +67,11 @@ class TelemetryBridgeService : Service() {
             else -> {
                 demoMode = false
                 promoteForeground("Conectando a BMW NBT Evo (172.16.224.1:52780)...")
+                val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+                connectivityManager = cm
+                findCarWifiNetwork(cm)?.let { (net, label) ->
+                    bridge.bindWifiNetwork(net, label)
+                }
                 registerCarWifiCallback()
                 startLiveBridge()
             }
@@ -73,22 +79,69 @@ class TelemetryBridgeService : Service() {
         return START_STICKY
     }
 
+    private fun extractIpv4(cm: ConnectivityManager, network: Network): String? {
+        val lp = cm.getLinkProperties(network) ?: return null
+        return lp.linkAddresses
+            .mapNotNull { it.address?.hostAddress }
+            .firstOrNull { it.startsWith("172.16.224.") }
+            ?: lp.linkAddresses.mapNotNull { it.address?.hostAddress }.firstOrNull { it.contains('.') }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun findCarWifiNetwork(cm: ConnectivityManager): Pair<Network, String>? {
+        val wifiNets = cm.allNetworks.filter { n ->
+            cm.getNetworkCapabilities(n)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        }
+        if (wifiNets.isEmpty()) return null
+        // Prioridade 1: sub-rede BMW uap0 (172.16.224.x)
+        for (n in wifiNets) {
+            val ip = extractIpv4(cm, n)
+            if (ip != null && ip.startsWith("172.16.224.")) return n to ip
+        }
+        // Prioridade 2: Wi-Fi sem internet
+        for (n in wifiNets) {
+            val caps = cm.getNetworkCapabilities(n)
+            if (caps != null && !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                return n to (extractIpv4(cm, n) ?: "Wi-Fi carro")
+            }
+        }
+        // Prioridade 3: qualquer Wi-Fi ativo
+        val first = wifiNets.first()
+        return first to (extractIpv4(cm, first) ?: "Wi-Fi")
+    }
+
     private fun registerCarWifiCallback() {
         if (wifiCallback != null) return
-        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        connectivityManager = cm
+        val cm = connectivityManager ?: (getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).also {
+            connectivityManager = it
+        }
         val req = NetworkRequest.Builder()
             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                bridge.bindWifiNetwork(network)
-                bridge.sendPing()
+                val ip = extractIpv4(cm, network) ?: "Wi-Fi disponivel"
+                if (ip.startsWith("172.16.224.") || bridge.boundWifiInfo == "nenhum" || bridge.boundWifiInfo == "padrao") {
+                    bridge.bindWifiNetwork(network, ip)
+                    bridge.sendPing()
+                }
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                val bmwIp = linkProperties.linkAddresses
+                    .mapNotNull { it.address?.hostAddress }
+                    .firstOrNull { it.startsWith("172.16.224.") }
+                if (bmwIp != null) {
+                    bridge.bindWifiNetwork(network, bmwIp)
+                    bridge.sendPing()
+                }
             }
 
             override fun onLost(network: Network) {
-                bridge.bindWifiNetwork(null)
+                findCarWifiNetwork(cm)?.let { (net, label) ->
+                    bridge.bindWifiNetwork(net, label)
+                } ?: bridge.bindWifiNetwork(null, "sem Wi-Fi")
             }
         }
         wifiCallback = cb

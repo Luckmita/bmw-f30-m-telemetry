@@ -82,6 +82,15 @@ class UdpTelemetryBridge(
     @Volatile
     private var lastPacketMs: Long = 0L
 
+    @Volatile
+    var boundWifiInfo: String = "nenhum"
+    @Volatile
+    var txPackets: Int = 0
+    @Volatile
+    var rxPackets: Int = 0
+    @Volatile
+    var lastError: String? = null
+
     private var rxSocket: DatagramSocket? = null
 
     private var peakPower = 0
@@ -96,12 +105,17 @@ class UdpTelemetryBridge(
     /**
      * Vincula os sockets UDP ao objeto Network do Wi-Fi do carro (ConnectivityManager.NetworkCallback),
      * impedindo o Android 14/15 de rotear os datagramas pela interface 5G/LTE.
+     * IMPORTANTE: bindSocket() precisa ser chamado ANTES de DatagramSocket.bind(), entao ao trocar de rede
+     * fechamos rxSocket para que o loop RX recrie um socket novo ja vinculado a rede certa.
      */
-    fun bindWifiNetwork(network: Network?) {
+    fun bindWifiNetwork(network: Network?, label: String = "") {
+        val prev = wifiNetwork
         wifiNetwork = network
-        synchronized(socketLock) {
-            rxSocket?.let { s ->
-                runCatching { network?.bindSocket(s) }
+        boundWifiInfo = if (network != null) (label.ifEmpty { "Wi-Fi ligado" }) else "padrao"
+        if (running && network != prev) {
+            synchronized(socketLock) {
+                rxSocket?.close()
+                rxSocket = null
             }
         }
     }
@@ -291,21 +305,24 @@ class UdpTelemetryBridge(
     private fun sendRaw(payload: ByteArray) {
         if (txExecutor.isShutdown) return
         txExecutor.execute {
-            runCatching {
-                val s = synchronized(socketLock) {
-                    rxSocket ?: DatagramSocket(null).apply {
-                        reuseAddress = true
-                        bind(InetSocketAddress(0))
-                        wifiNetwork?.bindSocket(this)
-                    }
+            try {
+                val existing = synchronized(socketLock) { rxSocket }
+                val s = existing ?: DatagramSocket(null).apply {
+                    reuseAddress = true
+                    wifiNetwork?.bindSocket(this) // ANTES do bind()!
+                    bind(InetSocketAddress(0))
                 }
-                val ownsSocket = synchronized(socketLock) { s !== rxSocket }
+                val ownsSocket = (existing == null)
                 try {
                     val addr = InetAddress.getByName(headUnitIp)
                     s.send(DatagramPacket(payload, payload.size, addr, port))
+                    txPackets++
+                    lastError = null
                 } finally {
                     if (ownsSocket) s.close()
                 }
+            } catch (e: Exception) {
+                lastError = "TX: ${e.message ?: e.javaClass.simpleName}"
             }
         }
     }
@@ -314,51 +331,59 @@ class UdpTelemetryBridge(
         if (running) return
         running = true
         Thread({
-            var localSocket: DatagramSocket? = null
-            try {
-                localSocket = DatagramSocket(null).apply {
-                    reuseAddress = true
-                    soTimeout = SOCKET_TIMEOUT_MS
-                    bind(InetSocketAddress(port))
-                    wifiNetwork?.bindSocket(this)
-                }
-                synchronized(socketLock) {
-                    rxSocket?.close()
-                    rxSocket = localSocket
-                }
+            val buffer = ByteArray(256)
+            while (running) {
+                var localSocket: DatagramSocket? = null
+                try {
+                    localSocket = DatagramSocket(null).apply {
+                        reuseAddress = true
+                        soTimeout = SOCKET_TIMEOUT_MS
+                        wifiNetwork?.bindSocket(this) // ANTES do bind() (obrigatorio Android 14/15)!
+                        bind(InetSocketAddress(port))
+                    }
+                    synchronized(socketLock) {
+                        rxSocket?.close()
+                        rxSocket = localSocket
+                    }
+                    lastError = null
 
-                // Anuncia presença imediatamente para o QNX aprender o IP DHCP do celular
-                sendPing()
-                val buffer = ByteArray(256)
-                var lastPingMs = System.currentTimeMillis()
+                    // Anuncia presença imediatamente para o QNX aprender o IP DHCP do celular
+                    sendPing()
+                    var lastPingMs = System.currentTimeMillis()
 
-                while (running) {
-                    try {
-                        val pkt = DatagramPacket(buffer, buffer.size)
-                        localSocket.receive(pkt)
-                        decodePacket(pkt.data, pkt.length, stateProvider())?.let(onUpdate)
-                    } catch (_: SocketTimeoutException) {
-                        val now = System.currentTimeMillis()
-                        val cur = stateProvider()
-                        if (cur.connected && now - lastPacketMs > DISCONNECT_WATCHDOG_MS) {
-                            onUpdate(cur.copy(connected = false))
-                        }
-                        if (now - lastPingMs >= 3000L) {
-                            sendPing()
-                            lastPingMs = now
+                    while (running && synchronized(socketLock) { rxSocket === localSocket }) {
+                        try {
+                            val pkt = DatagramPacket(buffer, buffer.size)
+                            localSocket.receive(pkt)
+                            decodePacket(pkt.data, pkt.length, stateProvider())?.let { decoded ->
+                                rxPackets++
+                                onUpdate(decoded)
+                            }
+                        } catch (_: SocketTimeoutException) {
+                            val now = System.currentTimeMillis()
+                            val cur = stateProvider()
+                            if (cur.connected && now - lastPacketMs > DISCONNECT_WATCHDOG_MS) {
+                                onUpdate(cur.copy(connected = false))
+                            }
+                            if (now - lastPingMs >= 3000L) {
+                                sendPing()
+                                lastPingMs = now
+                            }
                         }
                     }
+                } catch (e: Exception) {
+                    if (running) {
+                        lastError = "RX: ${e.message ?: e.javaClass.simpleName}"
+                        val cur = stateProvider()
+                        if (cur.connected) onUpdate(cur.copy(connected = false))
+                        try { Thread.sleep(500L) } catch (_: InterruptedException) {}
+                    }
+                } finally {
+                    synchronized(socketLock) {
+                        if (rxSocket === localSocket) rxSocket = null
+                    }
+                    localSocket?.close()
                 }
-            } catch (_: Exception) {
-                if (running) {
-                    val cur = stateProvider()
-                    if (cur.connected) onUpdate(cur.copy(connected = false))
-                }
-            } finally {
-                synchronized(socketLock) {
-                    if (rxSocket === localSocket) rxSocket = null
-                }
-                localSocket?.close()
             }
         }, "udp-telemetry-rx").apply { isDaemon = true }.start()
     }

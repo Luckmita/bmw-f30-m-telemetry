@@ -23,7 +23,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
@@ -136,22 +138,40 @@ class MainActivity : AppCompatActivity() {
 
         uiScope.launch {
             TelemetryRepository.state.collectLatest { st ->
-                val conn = if (st.connected) "ONLINE (NBT Evo)" else "AGUARDANDO"
-                tvStatus.text = "$conn · Modo: ${st.displayMode.name} · ${st.fuelType.label}"
-                val oil = st.oilTempC?.let { String.format(Locale.US, "%d C", it) } ?: "--"
-                val cool = st.coolantTempC?.let { String.format(Locale.US, "%d C", it) } ?: "--"
-                tvLive.text = String.format(
-                    Locale.US,
-                    "%d cv (pk %d)  ·  %d Nm (pk %d)\n%d RPM  ·  %s  ·  %d km/h\nOleo: %s  ·  Agua: %s  ·  Fase: %s",
-                    st.powerCv, st.peakPowerCv, st.torqueNm, st.peakTorqueNm,
-                    st.rpm, st.gearLabel, st.speedKmh, oil, cool, st.cockpitPhase.name
-                )
-                val rep = TelemetryRepository.health.value
-                if (rep != null) {
-                    val topAlert = rep.alerts.firstOrNull()?.title ?: "Nenhum alerta critico"
-                    tvHealth.text = "Saude N20: ${rep.score}/100 · $topAlert"
-                }
+                renderStatusAndLive(st)
             }
+        }
+        // Atualiza contadores TX/RX/Wi-Fi a cada 1 s mesmo enquanto connected == false
+        uiScope.launch {
+            while (isActive) {
+                renderStatusAndLive(TelemetryRepository.currentState())
+                delay(1000L)
+            }
+        }
+    }
+
+    private fun renderStatusAndLive(st: com.bmw.f30telemetry.model.TelemetryState) {
+        val conn = if (st.connected) "ONLINE (NBT Evo)" else "AGUARDANDO"
+        val b = TelemetryRepository.activeBridge
+        val diag = if (b != null) {
+            val errPart = b.lastError?.let { " · $it" } ?: ""
+            "\nWi-Fi: ${b.boundWifiInfo} · TX:${b.txPackets} RX:${b.rxPackets}$errPart"
+        } else {
+            "\nServico parado"
+        }
+        tvStatus.text = "$conn · Modo: ${st.displayMode.name} · ${st.fuelType.label}$diag"
+        val oil = st.oilTempC?.let { String.format(Locale.US, "%d C", it) } ?: "--"
+        val cool = st.coolantTempC?.let { String.format(Locale.US, "%d C", it) } ?: "--"
+        tvLive.text = String.format(
+            Locale.US,
+            "%d cv (pk %d)  ·  %d Nm (pk %d)\n%d RPM  ·  %s  ·  %d km/h\nOleo: %s  ·  Agua: %s  ·  Fase: %s",
+            st.powerCv, st.peakPowerCv, st.torqueNm, st.peakTorqueNm,
+            st.rpm, st.gearLabel, st.speedKmh, oil, cool, st.cockpitPhase.name
+        )
+        val rep = TelemetryRepository.health.value
+        if (rep != null) {
+            val topAlert = rep.alerts.firstOrNull()?.title ?: "Nenhum alerta critico"
+            tvHealth.text = "Saude N20: ${rep.score}/100 · $topAlert"
         }
     }
 

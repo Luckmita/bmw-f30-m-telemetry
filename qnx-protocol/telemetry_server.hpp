@@ -169,6 +169,29 @@ public:
         pthread_mutex_unlock(&lock_);
     }
 
+    // Called from main.cpp when gear is loaded from /dev/shmem/nbt-aad-gear or CDS ctl message.
+    void setGear(int g) {
+        if (g < 1 || g > 11) return;
+        pthread_mutex_lock(&lock_);
+        NbtTelemetryPacket& p = collector_.mutablePacket();
+        p.gearCode = (uint8_t)g;
+        p.flags |= kTelFlagGearValid;
+        pthread_mutex_unlock(&lock_);
+    }
+
+    // Called from main.cpp for physical hotkeys (OPTION 1.2s hold cycle, MENU auto-clear in iDrive).
+    void setLocalOsdMode(uint8_t mode) {
+        if (mode > (uint8_t)kTelemetryIdriveSplit) return;
+        pthread_mutex_lock(&lock_);
+        NbtTelemetryPacket& p = collector_.mutablePacket();
+        p.displayMode = mode;
+        p.cockpitFocused = (mode == (uint8_t)kTelemetryFullCockpit) ? 1 : 0;
+        remoteDisplayMode_ = mode;
+        remoteCockpitFocus_ = (mode == (uint8_t)kTelemetryFullCockpit);
+        hasRemoteMode_ = true;
+        pthread_mutex_unlock(&lock_);
+    }
+
     // Called from main.cpp when headlights day/night state updates.
     void setNightMode(bool night) {
         pthread_mutex_lock(&lock_);

@@ -24,12 +24,13 @@
 
 namespace nbt {
 
-// Matches volume_pill.hpp pixel packing (B,G,R,A words on QNX little-endian).
+// QNX ARM little-endian SCREEN_FORMAT_RGBA8888 reads memory words as 0xAARRGGBB (R in bits 16..23, B in bits 0..7).
+// Car-verified on BMW 320i F30 NBT Evo (2026-12-31): putting R in bits 0..7 swapped red/blue in M Tricolore.
 inline uint32_t telRgba(int r, int g, int b, int a) {
     return ((uint32_t)(a & 0xFF) << 24) |
-           ((uint32_t)(b & 0xFF) << 16) |
+           ((uint32_t)(r & 0xFF) << 16) |
            ((uint32_t)(g & 0xFF) << 8) |
-           (uint32_t)(r & 0xFF);
+           (uint32_t)(b & 0xFF);
 }
 
 // Night dimmer (~72% RGB luminance, 184/256), preserving alpha byte untouched.
