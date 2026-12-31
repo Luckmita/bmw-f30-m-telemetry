@@ -75,8 +75,8 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
         grantUriPermission("com.google.android.projection.gearhead", artUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
         val title = String.format(Locale.US, "%d cv  ·  %d Nm  ·  %s", st.powerCv, st.torqueNm, st.gearLabel)
-        val oilStr = st.oilTempC?.let { String.format(Locale.US, "Oleo %.0f C", it) } ?: "Oleo --"
-        val consStr = st.avgConsumptionKmL?.let { String.format(Locale.US, "%.1f km/L", it) } ?: "-- km/L"
+        val oilStr = st.oilTempC?.let { String.format(Locale.US, "Oleo %d C", it) } ?: "Oleo --"
+        val consStr = if (st.avgConsKmL > 0f) String.format(Locale.US, "%.1f km/L", st.avgConsKmL) else "-- km/L"
         val subtitle = "${st.drivingMode.label}  ·  $oilStr  ·  $consStr"
 
         val metadata = MediaMetadataCompat.Builder()

@@ -1,7 +1,7 @@
 package com.bmw.f30telemetry.model
 
 import com.bmw.f30telemetry.diagnostics.N20HealthAnalyzer
-import com.bmw.f30telemetry.diagnostics.N20HealthReport
+import com.bmw.f30telemetry.diagnostics.HealthReport
 import com.bmw.f30telemetry.export.MergedLogRow
 import com.bmw.f30telemetry.net.UdpTelemetryBridge
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,8 +19,8 @@ object TelemetryRepository {
     private val _state = MutableStateFlow(TelemetryState())
     val state: StateFlow<TelemetryState> = _state.asStateFlow()
 
-    private val _health = MutableStateFlow<N20HealthReport?>(null)
-    val health: StateFlow<N20HealthReport?> = _health.asStateFlow()
+    private val _health = MutableStateFlow<HealthReport?>(null)
+    val health: StateFlow<HealthReport?> = _health.asStateFlow()
 
     private val analyzer = N20HealthAnalyzer()
     private val logLock = Any()
@@ -34,7 +34,7 @@ object TelemetryRepository {
     fun currentState(): TelemetryState = _state.value
 
     fun updateState(newState: TelemetryState) {
-        val report = analyzer.evaluate(newState)
+        val report = analyzer.update(newState)
         val enriched = newState.copy(cockpitPhase = report.cockpitPhase)
         _state.value = enriched
         _health.value = report

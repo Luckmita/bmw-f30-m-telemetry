@@ -32,8 +32,8 @@ class TelemetryCockpitScreen(carContext: CarContext) : Screen(carContext) {
         val st = TelemetryRepository.currentState()
         val health = TelemetryRepository.health.value
 
-        val oilText = st.oilTempC?.let { String.format(Locale.US, "%.0f C", it) } ?: "-- C"
-        val coolText = st.coolantTempC?.let { String.format(Locale.US, "%.0f C", it) } ?: "-- C"
+        val oilText = st.oilTempC?.let { String.format(Locale.US, "%d C", it) } ?: "-- C"
+        val coolText = st.coolantTempC?.let { String.format(Locale.US, "%d C", it) } ?: "-- C"
         val scoreText = health?.let { "${it.score}/100" } ?: "--"
 
         val listBuilder = ItemList.Builder()

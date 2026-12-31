@@ -20,6 +20,8 @@ jobs:
           cp qnx-protocol/telemetry_protocol.hpp /tmp/test-include/car/
           cp qnx-protocol/f30_most_telemetry.hpp /tmp/test-include/car/
           cp qnx-protocol/zbe_gestures.hpp /tmp/test-include/car/
+          cp qnx-protocol/touch_frame.hpp /tmp/test-include/
+          cp qnx-protocol/touch_frame.hpp /tmp/test-include/car/
           g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_telemetry_protocol.cpp -o /tmp/test_telemetry_protocol
           g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_f30_most_telemetry.cpp -o /tmp/test_f30_most_telemetry
           g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_zbe_gestures.cpp -o /tmp/test_zbe_gestures

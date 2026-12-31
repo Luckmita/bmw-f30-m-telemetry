@@ -132,11 +132,11 @@ class MainActivity : AppCompatActivity() {
             TelemetryRepository.state.collectLatest { st ->
                 val conn = if (st.connected) "ONLINE (NBT Evo)" else "AGUARDANDO"
                 tvStatus.text = "$conn · Modo: ${st.displayMode.name} · ${st.fuelType.label}"
-                val oil = st.oilTempC?.let { String.format(Locale.US, "%.0f C", it) } ?: "--"
-                val cool = st.coolantTempC?.let { String.format(Locale.US, "%.0f C", it) } ?: "--"
+                val oil = st.oilTempC?.let { String.format(Locale.US, "%d C", it) } ?: "--"
+                val cool = st.coolantTempC?.let { String.format(Locale.US, "%d C", it) } ?: "--"
                 tvLive.text = String.format(
                     Locale.US,
-                    "%d cv (pk %d)  ·  %d Nm (pk %d)\n%d RPM  ·  %s  ·  %.0f km/h\nOleo: %s  ·  Agua: %s  ·  Fase: %s",
+                    "%d cv (pk %d)  ·  %d Nm (pk %d)\n%d RPM  ·  %s  ·  %d km/h\nOleo: %s  ·  Agua: %s  ·  Fase: %s",
                     st.powerCv, st.peakPowerCv, st.torqueNm, st.peakTorqueNm,
                     st.rpm, st.gearLabel, st.speedKmh, oil, cool, st.cockpitPhase.name
                 )
@@ -170,8 +170,7 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Sem amostras gravadas ainda. Conecte ao carro ou rode o Demo.", Toast.LENGTH_SHORT).show()
             return
         }
-        val exporter = TelemetryCsvExporter()
-        val csv = exporter.exportCsv(rows)
+        val csv = TelemetryCsvExporter.exportCsv(rows)
         val dir = File(cacheDir, "exports").apply { mkdirs() }
         val file = File(dir, "bmw_f30_n20_telemetry_${System.currentTimeMillis() / 1000L}.csv")
         file.writeText(csv, Charsets.UTF_8)
