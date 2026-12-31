@@ -73,7 +73,7 @@ O **Modo 2 (Split-Screen)**, o **Modo 3 (Pílula HUD)** e o **Modo 4 (Cockpit M 
 | **Modo 3 — Pílula Flutuante HUD Compacta** | `470×54` (canto superior direito) | `nbt-aad` desenha a pílula translúcida com `cv | Nm | km/L | °C | Modo` na Surface `1282` | **100% simultâneo** — leitura rápida sob demanda (com ou sem celular). |
 | **Modo 4 — Cockpit M Tela Cheia (3 páginas)** | **`1280×480` (sem AA)** ou **`1208×480` (com AA)** | **Sem celular / fora do AA:** segurar o **botão físico `8` do painel** ou **`OPTION` por 1,5s** abre na **QNX Surface `1282` (`1280×480` inteiros)** sobre o iDrive; girar o **botão ZBE** troca entre as páginas **1 ↔ 2 ↔ 3** *(apenas em Tela Cheia — na Janela Lateral iDrive o knob continua livre para o GPS!)*; **`BACK`** (ou mesmo atalho) fecha; **auto-hide imediato ao engatar Ré / PDC** ou chamada + **watchdog anti-congelamento** (limpa `visibility 0` se a thread travar). **Com AA aberto:** tocar no ícone **`M`** envia `kTelCmdSetCockpitFocus=1` (`1208×480`, mantendo o rail esquerdo de `72px` clicável). | **100% simultâneo (`ZERO AudioFocus`)** — Rádio FM, Bluetooth ou Spotify seguem tocando sem interrupção. |
 
-> **Persistência local segura no NBT Evo (`/fs/sda0` é `ro`!):** como `/fs/sda0` (`/opt/aa`) é montado somente leitura em uso normal, o logger grava em **buffer na RAM (`/dev/shmem/nbt-tel-live.csv`)** e só descarrega ao encerrar a viagem numa **partição já montada `rw` de fábrica** (ex.: **`/mnt/data/aa-logs/`**, confirmada na sondagem — rotação circular limitada a **`~5 MB`**). **Jamais** remontar `/fs/sda0` como `rw` em runtime.
+> **Persistência local segura no NBT Evo (`/fs/sda0` e `/mnt/data` são `ro`!):** validado ao vivo na 320i — `/mnt/share` tem **`14 GB` livres e já vem montado `rw` de fábrica**. O logger grava em **buffer na RAM (`/dev/shmem/nbt-tel-live.csv`)** e só descarrega ao encerrar a viagem em **`/mnt/share/aa-logs/`** (rotação circular limitada a **`~5 MB`**). **Jamais** remontar `/fs/sda0` como `rw` em runtime.
 
 > **Dimmer Noturno Automático & Peak Hold 3,5 s:** quando os faróis acendem (`kTelFlagNightMode`), a Surface `1282` reduz brilho para **~70–72%** para evitar ofuscamento à noite. Todos os picos (`cv`, `Nm`, `RPM`, `Boost`) usam **Peak Hold de 3,5 s** antes do decaimento suave.
 
@@ -86,7 +86,7 @@ O **Modo 2 (Split-Screen)**, o **Modo 3 (Pílula HUD)** e o **Modo 4 (Cockpit M 
   - **Mostrador circular segmentado (radial 270°, 32 segmentos):** usado para **Boost da Turbina (`bar`)** na Página 1, **Pressão do Óleo (`bar`)** na Página 2 e **Score de Saúde N20 (`0–100`)** na Página 3.
 - **Página 1 — `PERFORMANCE`:** RPM gigante + Marcha ZF8 + Velocidade real + barra de 36 segmentos (`REDLINE 6.5k`), Potência (28 segs), Torque (28 segs), Gauge Circular de Boost (`bar`, pico máx / vácuo mín) e Óleo N20 / Água (22 segs).
 - **Página 2 — `CHASSI & MOTOR`:** Gauge Circular de Pressão do Óleo (`bar`, `MÍN`/`MÁX`), Pressão de Rail HPFP (`bar`, 24 segs), Chassi F30 + 4 pneus (`RDC S2VB` ou `RPA ABS`), **G-Meter 2D** (acelerômetro `S25+ IMU` quando pareado, ou `ICM / SEM S25+` se indisponível no modo nativo), Tanque/Autonomia (20 segs), Consumo Médio e Bateria AGM/IBS (20 segs).
-- **Página 3 — `DIAGNÓSTICO & SAÚDE N20`:** motor preventivo **100% passivo** rodando **nativamente em C++ no QNX** (buffer RAM → `/mnt/data/aa-logs/`, rotação ~5 MB) e espelhado em **`N20HealthAnalyzer.kt`** (Room/SQLite no Samsung S25+, zero escrita na DME):
+- **Página 3 — `DIAGNÓSTICO & SAÚDE N20`:** motor preventivo **100% passivo** rodando **nativamente em C++ no QNX** (buffer RAM → `/mnt/share/aa-logs/`, rotação ~5 MB) e espelhado em **`N20HealthAnalyzer.kt`** (Room/SQLite no Samsung S25+, zero escrita na DME):
   - **Score radial `0–100`** (`>= 85` verde `SAUDÁVEL`, `60–84` âmbar `ATENÇÃO`, `< 60` vermelho `CRÍTICO`) + status de 4 subsistemas (**Térmico N20**, **Elétrica AGM**, **Pneus & Chassi**, **DME / Pressões**).
   - **Alertas calibrados para N20 ActiveFlex + IBS:** aquecimento apenas em **partida fria (`óleo < 50°C`) rodando (`> 15 km/h`)** até `85°C` + alerta de **termostática aberta (`água < 82°C` acima de `80 km/h`)**, giro alto com óleo frio (`> 3.500 RPM` com óleo `< 75°C`), picos térmicos reais (`óleo ≥ 122/128°C`, `água ≥ 112/118°C`), bateria AGM separada em **repouso (`rpm == 0` estável ≥ 2s, `< 12.2/12.0V`)**, **cranking (`rpm 1..450`, `< 9.6V`)** e **carga IBS (`12.6–15.1V`)**, pneus RDC/RPA, pressão de óleo baixa a quente (`< 1.2 bar` a `≥ 1.000 RPM`) e desvio de consumo separado por combustível **`GAS` / `ETA`**.
   - **Bônus Gearhead:** cronômetro automático **`0–100 km/h` e `60–120 km/h`** (velocidade real `0x621`) + aviso **`COOL-DOWN 45s`** da turbina ao parar após puxada forte (`óleo ≥ 112°C` ou `boost ≥ 0.9 bar`).
@@ -94,12 +94,12 @@ O **Modo 2 (Split-Screen)**, o **Modo 3 (Pílula HUD)** e o **Modo 4 (Cockpit M 
 
 | Dado | Origem na 320i F30 | Status / Observação |
 | :--- | :--- | :--- |
-| **RPM (`0–7.000`, Shift-Light `6.200+`)** | `CDS engine.RPMSpeed` | **Nativo** (sem OBD2). |
-| **Potência, Torque, Marcha ZF8, Veloc. Real** | `MOST FBlock 0x05` / `CDS` | **Nativo** (sem OBD2). |
-| **Óleo N20 (`°C`), Água (`°C`), Externa (`°C`)** | `MOST 05/00 fkt 0xCB8` / `71/00 0x256` | **Nativo** (já validado em `engine_temps.hpp`). |
+| **RPM (`0–7.000`, Shift-Light `6.200+`)** | **`MOST 05/00 fkt 0xCD0`** (`uint16_be / 4`, 10 Hz) | **Confirmado ao vivo na 320i** (sem OBD2). |
+| **Potência, Torque, Marcha ZF8, Veloc. Real** | **`MOST 05/00 fkt 0xC7B`** (10 Hz) · `0x228` · `0x621` | **Confirmado ao vivo na 320i** (sem OBD2). |
+| **Óleo N20 (`°C`), Água (`°C`), Externa (`°C`)** | **`MOST 05/00 fkt 0xCB8`** / `71/00 0x256` | **Confirmado ao vivo na 320i** (`raw - 48°C`). |
 | **Pneus (4 rodas: DE/DD/TE/TD)** | `RDC` (`S2VB`) ou `RPA` (ABS) | **Nativo** com auto-detecção (`psi + °C` ou `OK · RPA ABS`). |
 | **Tanque (`L`), Autonomia (`km`), Média (`km/L`)** | `CDS vehicle.fuel` / `FBlock 0x05` | **Nativo**. |
-| **Força G 2D (`LAT` / `LON`)** | Acelerômetro do **Samsung S25+** | **Nativo** (sem OBD2 — `gLatMilli`/`gLonMilli`). |
+| **Força G 2D/3D (`LAT` / `LON`)** | **`MOST 05/00 fkt 0x622/623/624`** (10–20 Hz, `0x8000`) + S25+ IMU | **Confirmado ao vivo na 320i** (nativo sem celular!). |
 | **Boost (`bar`), Pressão Óleo (`bar`), Rail HPFP (`bar`)** | `DME` / `PT-CAN` (ou OBD2 BLE opcional) | Protocolo v3 **`68 bytes`** (`kTelFlagOilPressValid`, `kTelFlagRailPressValid`, `kTelFlagGForceValid`, `kTelFlagNightMode`); exibe `--` com elegância se indisponível sem OBD2. |
 
 ### 1.7 Ciclo Térmico Automático (`WARMUP → ACTIVE → COOLDOWN → READY_OFF`)
@@ -133,7 +133,7 @@ flowchart LR
         DEC["Decodificadores MOST (telemetry_protocol.hpp)"]
         ZBE["ZbeGestureSynthesizer (zbe_gestures.hpp)"]
         MH["Atalhos Fisicos (MENU 2s / Botao 8 / OPTION 1.5s)"]
-        HEALTH["N20HealthAnalyzer C++ + Logger RAM->RW (/mnt/data/aa-logs <= 5 MB)"]
+        HEALTH["N20HealthAnalyzer C++ + Logger RAM->RW (/mnt/share/aa-logs <= 5 MB)"]
         OSD["QNX Surface 1282 (1280x480 Nativo / 1208x480 AA / Split 244x480)"]
         CH18["AA Canal 18 (AA_CH_LOCAL_MEDIA)"]
     end
@@ -185,7 +185,7 @@ sequenceDiagram
     N->>N: Atualiza Buffer RAM (/dev/shmem/nbt-tel-live.csv)
     Note right of N: Usuario segura Botao 8 / OPTION (1.5s) -> Abre 1280x480
     Note right of N: Gira ZBE (Pag 1 <-> 2 <-> 3) | Re/PDC oculta na hora
-    N->>N: Fim da viagem -> flush rotativo em /mnt/data/aa-logs (<= 5 MB)
+    N->>N: Fim da viagem -> flush rotativo em /mnt/share/aa-logs (<= 5 MB)
 
     Note over N,P: Cenario B — Quando o Samsung S25+ conecta (Wi-Fi 172.16.224.x)
     N->>T: Streaming UDP 52780 + Sync HTTP/TCP 52790 (viagens salvas)
@@ -233,7 +233,7 @@ flowchart TD
     HU --> H2["Pag 1: PERFORMANCE (1280x480 | 1208x480 AA)"]
     HU --> H3["Pag 2: CHASSI & MOTOR (Pneus, Rail, Tanque, Bateria)"]
     HU --> H4["Pag 3: DIAGNOSTICO (Score N20, Alertas, 7 Viagens)"]
-    HU --> H5["Gravacao Local: RAM -> /mnt/data/aa-logs (rotacao <= 5 MB)"]
+    HU --> H5["Gravacao Local: RAM -> /mnt/share/aa-logs (rotacao <= 5 MB)"]
 
     PH --> P1["1. Cockpit Ao Vivo & Card Coolwalk (ZERO AudioFocus)"]
     PH --> P2["2. Motor N20 & Unidades (Stock / Stage 1 / 2 / Custom)"]
@@ -244,7 +244,7 @@ flowchart TD
 ```
 
 ### Detalhamento Funcional por Módulo
-- **IHM Nativa BMW (sem celular):** roda 100% dentro do `nbt-aad` (QNX `hu-omap`, Surface `1282`). Abrir/fechar pelo **botão `8` ou `OPTION` (1,5s)**, alternar páginas `1 ↔ 2 ↔ 3` pelo **knob giratório ZBE** (somente em Tela Cheia!), fechar com **`BACK`** e ocultar imediatamente ao engatar **Ré / PDC**. Grava histórico em RAM e só persiste no encerramento da viagem em `/mnt/data/aa-logs/`.
+- **IHM Nativa BMW (sem celular):** roda 100% dentro do `nbt-aad` (QNX `hu-omap`, Surface `1282`). Abrir/fechar pelo **botão `8` ou `OPTION` (1,5s)**, alternar páginas `1 ↔ 2 ↔ 3` pelo **knob giratório ZBE** (somente em Tela Cheia!), fechar com **`BACK`** e ocultar imediatamente ao engatar **Ré / PDC**. Grava histórico em RAM e só persiste no encerramento da viagem em `/mnt/share/aa-logs/`.
 - **S25+ / Tela 1 — Cockpit Ao Vivo & Card Coolwalk:** espelha os indicadores via UDP `52780` (`bindWifiNetwork`), serve o card `512×512` ao lado do Waze/Maps (`ZERO AudioFocus`) e alterna modos na tela da BMW.
 - **S25+ / Tela 2 — Motor N20 & Unidades:** ajusta o **100% da escala** das barras Branco Gelo → M Tricolore (`Stock 184/270`, `Stage 1 260/400`, `Stage 2 300/450` ou `Custom`) e combustível ActiveFlex (`GAS`/`ETA`).
 - **S25+ / Tela 3 — Controles iDrive F30:** calibra ganho de arraste (1 dedo), zoom (2 dedos), deadzone e tempo do `MENU` segurado (`2000 ms`).

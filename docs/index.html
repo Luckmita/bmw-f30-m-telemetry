@@ -1197,8 +1197,8 @@
         $('aaRail').classList.toggle('hidden', isNativeFull || isNativeSplit);
         $('aaRail').classList.toggle('flex', !(isNativeFull || isNativeSplit));
         $('huJumpBtn').textContent = isNativeFull ? '✕ iDrive (BACK)' : '← Mapa';
-        $('p2GSource').textContent = state.hostMode === 'native' ? 'ICM / SEM S25+' : 'S25+ IMU';
-        $('p3DbSource').textContent = state.hostMode === 'native' ? 'QNX /mnt/data/aa-logs' : 'S25+ Sync · Room DB';
+        $('p2GSource').textContent = state.hostMode === 'native' ? 'BMW MOST 0x622' : 'S25+ IMU';
+        $('p3DbSource').textContent = state.hostMode === 'native' ? 'QNX /mnt/share/aa-logs' : 'S25+ Sync · Room DB';
 
         const showPhaseOverlay = isFull && state.phase !== 'active';
         $('fullCockpitArea').classList.toggle('hidden', !isFull);
@@ -1250,7 +1250,7 @@
           isNativeSplit
             ? '<strong>Janela Lateral Nativa do iDrive 6 (sem celular):</strong> ancora a QNX Surface 1282 no slot direito (<strong>~444×426</strong>) ao lado do <strong>GPS nativo da BMW</strong>, com Rádio FM/BT intacto e <strong>auto-hide na Ré/PDC</strong> (<code>g_gear==2</code> / <code>g_pdc==1</code>).'
             : isNativeFull
-              ? '<strong>Modo IHM Nativa (sem celular):</strong> roda 100% no QNX (Surface 1282, <strong>1280×480</strong>). Atalho físico: <strong>Botão 8 / OPTION (1,5s)</strong> · Girar ZBE troca páginas 1↔2↔3 · <strong>BACK</strong> fecha · Auto-hide imediato na Ré/PDC. Logs em RAM → <code>/mnt/data/aa-logs/</code> (≤ 5 MB).'
+              ? '<strong>Modo IHM Nativa (sem celular):</strong> roda 100% no QNX (Surface 1282, <strong>1280×480</strong>). Atalho físico: <strong>Botão 8 / OPTION (1,5s)</strong> · Girar ZBE troca páginas 1↔2↔3 · <strong>BACK</strong> fecha · Auto-hide imediato na Ré/PDC. Logs em RAM → <code>/mnt/share/aa-logs/</code> (≤ 5 MB).'
               : tab === 'full3'
                 ? 'Motor preventivo passivo em C++ no QNX + espelho no Samsung S25+ (<strong>N20HealthAnalyzer.kt</strong>): sincroniza via HTTP/TCP <strong>:52790</strong> e exporta <code>.csv</code> com datalog DME opcional (<strong>TelemetryCsvExporter.kt</strong>).'
                 : 'Barras segmentadas inclinadas (-14°) sempre visíveis em cinza apagado (#252D38 / redline #4A1C22) acendendo em <strong>Branco Gelo (#D8E2EC) → M Tricolore (#008AC9 → #1D63B8 → #E22718)</strong> com ponta branca!';

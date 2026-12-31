@@ -1,7 +1,7 @@
-# BMW M Telemetry — App Companion Android (Samsung S25+)
+﻿# BMW M Telemetry — App Companion Android (Samsung S25+)
 
 Esqueleto estrutural do app companion Android para a **BMW 320i M Sport 2018 (F30 · N20B20 2.0T ActiveFlex · NBT Evo ID6)**, em arquitetura **Carro-Primeiro (Híbrida)**:
-- **IHM Nativa BMW (QNX Surface `1282` dentro do `nbt-aad`):** roda **100% autônoma sem celular pareado** em `1280×480` (ou `1208×480` com Android Auto aberto, ou **Janela Lateral Nativa `444×426`** ao lado do GPS da BMW), salvando logs em buffer RAM (`/dev/shmem/nbt-tel-live.csv`) → partição `rw` (`/mnt/data/aa-logs/`, confirmada na sondagem) ao encerrar a viagem.
+- **IHM Nativa BMW (QNX Surface `1282` dentro do `nbt-aad`):** roda **100% autônoma sem celular pareado** em `1280×480` (ou `1208×480` com Android Auto aberto, ou **Janela Lateral Nativa `444×426`** ao lado do GPS da BMW), salvando logs em buffer RAM (`/dev/shmem/nbt-tel-live.csv`) → partição `rw` (`/mnt/share/aa-logs/`, confirmada na sondagem) ao encerrar a viagem.
 - **Samsung S25+ (Companion, Sync & Exportador PC):** sincroniza os logs via HTTP/TCP **`52790`**, funde dados IMU (`g_lat`/`g_lon`) e datalog profundo opcional da **DME N20 (`MEVD17.2.9`)** via OBD2 BLE/ENET, exibe o **Card Coolwalk** no Waze e exporta `.csv` para Excel / Datazap.me.
 
 Sincronizado byte-a-byte com `milestone-7/src/car/telemetry_protocol.hpp` (**protocolo v3, 68 bytes, portas `52780/udp` e `52790/tcp` dentro da faixa `49512:65535` já liberada no `pf.conf` em `uap0`**).
