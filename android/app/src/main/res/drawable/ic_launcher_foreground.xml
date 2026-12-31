@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 3 slanted M Tricolore stripes -->
+    <path
+        android:fillColor="#008AC9"
+        android:pathData="M26,66 L32,66 L39,34 L33,34 Z" />
+    <path
+        android:fillColor="#003D78"
+        android:pathData="M33.5,66 L39.5,66 L46.5,34 L40.5,34 Z" />
+    <path
+        android:fillColor="#E22718"
+        android:pathData="M41,66 L47,66 L54,34 L48,34 Z" />
+    <!-- Bold slanted geometric M -->
+    <path
+        android:fillColor="#E6EDF3"
+        android:pathData="M49,66 L56,34 L62,34 L66,51 L76,34 L82,34 L75,66 L69.5,66 L74.5,44.5 L65.5,59 L62.5,59 L59,44.5 L54.5,66 Z" />
+    <!-- 6 slanted segmented tachometer bar blocks -->
+    <path
+        android:fillColor="#D8E2EC"
+        android:pathData="M28,77 L34,77 L35.5,72 L29.5,72 Z" />
+    <path
+        android:fillColor="#008AC9"
+        android:pathData="M36.5,77 L42.5,77 L44,72 L38,72 Z" />
+    <path
+        android:fillColor="#008AC9"
+        android:pathData="M45,77 L51,77 L52.5,72 L46.5,72 Z" />
+    <path
+        android:fillColor="#1D63B8"
+        android:pathData="M53.5,77 L59.5,77 L61,72 L55,72 Z" />
+    <path
+        android:fillColor="#E22718"
+        android:pathData="M62,77 L68,77 L69.5,72 L63.5,72 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M70.5,77 L76.5,77 L78,72 L72,72 Z" />
+</vector>

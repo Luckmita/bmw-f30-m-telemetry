@@ -149,7 +149,7 @@ class TelemetryBridgeService : Service() {
 
     private fun buildNotification(text: String): Notification {
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_compass)
+            .setSmallIcon(R.drawable.ic_stat_telemetry)
             .setContentTitle(getString(R.string.app_name))
             .setContentText(text)
             .setOngoing(true)
