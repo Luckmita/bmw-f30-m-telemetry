@@ -1,137 +1,142 @@
+<p align="right">
+  <strong>🇺🇸 English</strong> &nbsp;|&nbsp; <a href="README.pt-BR.md">🇧🇷 Português (Brasil)</a>
+</p>
+
 # ///M TELEMETRY — BMW F30 (NBT Evo iDrive 6)
 
-> **Telemetria estilo BMW M Performance OEM + Diagnóstico Preventivo N20 + Exportador de Logs para PC** rodando **100% nativamente na tela 8.8" (`1280×480`) do iDrive 6 — com ou sem celular pareado** — e integrado ao **Android Auto sem fio sem nunca pausar sua música (`ZERO AudioFocus`)**.
+> **OEM BMW M Performance-style Telemetry + N20 Preventive Diagnostics + PC CSV Datalogger** running **100% natively on the 8.8" (`1280×480`) iDrive 6 screen — with or without a paired phone** — and seamlessly integrated with **wireless Android Auto without ever pausing your music (`ZERO AudioFocus`)**.
 
 ![BMW F30 N20](https://img.shields.io/badge/BMW-F30%20320i%20N20B20-008AC9?style=for-the-badge)
 ![NBT Evo ID6](https://img.shields.io/badge/Head%20Unit-NBT%20Evo%20iDrive%206-003D78?style=for-the-badge)
 ![AudioFocus](https://img.shields.io/badge/Audio-ZERO%20AudioFocus-22C55E?style=for-the-badge)
-![Live Demo](https://img.shields.io/badge/Simulador-Testar%20no%20Navegador-E22718?style=for-the-badge&link=https://luckmita.github.io/bmw-f30-m-telemetry/)
+![Live Demo](https://img.shields.io/badge/Live%20Demo-Try%20in%20Browser-E22718?style=for-the-badge&link=https://luckmita.github.io/bmw-f30-m-telemetry/)
 
-### 👉 [Abrir Simulador Interativo ao Vivo (GitHub Pages)](https://luckmita.github.io/bmw-f30-m-telemetry/)
-
----
-
-## Galeria das Telas Principais (1280×480 OEM)
-
-### 1. Cockpit M Tela Cheia · Página 1 — Performance
-Barras inclinadas segmentadas estilo BMW OEM (**Branco Gelo `#D8E2EC` → M Tricolore `#008AC9 → #1D63B8 → #E22718`**), RPM gigante com Shift-Light, marcha ZF8, velocidade real, potência, torque, arco radial de **Boost (`bar`)** e temperaturas de óleo N20 / água.
-
-![Página 1 — Performance](docs/assets/screen-1-performance.png)
-
-### 2. Cockpit M Tela Cheia · Página 2 — Chassi & Motor
-Arco radial de **Pressão do Óleo**, barra de **Rail HPFP (injeção direta N20)**, chassi F30 com **4 pneus (RDC `psi + °C` ou RPA ABS)**, **G-Meter 2D**, tanque/autonomia e tensão da bateria **AGM / IBS**.
-
-![Página 2 — Chassi e Motor](docs/assets/screen-2-chassis.png)
-
-### 3. Cockpit M Tela Cheia · Página 3 — Diagnóstico & Saúde N20
-Motor preventivo passivo calibrado para o **N20 ActiveFlex + IBS**: **Score `0–100`**, 4 subsistemas, alertas inteligentes (termostática, óleo frio, bateria AGM/cranking, pneus e DTCs), **histórico das últimas 7 viagens** e cronômetro automático **`0–100` / `60–120 km/h`**.
-
-![Página 3 — Diagnóstico e Saúde N20](docs/assets/screen-3-diagnostics.png)
-
-### 4. Modo Card Coolwalk (Waze + M Telemetry · ZERO AudioFocus)
-Substitui o card lateral do Android Auto (ou roda em Split-Screen dedicado `244×480` junto com Waze + Spotify) **sem jamais pausar Spotify, Deezer, YouTube Music ou Rádio FM**.
-
-![Modo Card Coolwalk](docs/assets/screen-4-coolwalk.png)
+### 👉 [Launch Live Interactive Simulator (GitHub Pages)](https://luckmita.github.io/bmw-f30-m-telemetry/)
 
 ---
 
-## Destaques do Projeto
+## Live UI Gallery (`1280×480` OEM Layout)
 
-- **Funciona 100% nativo no carro (SEM celular pareado):** roda direto na QNX Surface `1282` dentro do `nbt-aad` — em **Tela Cheia `1280×480`** (3 páginas navegadas pelo knob ZBE) ou na **Janela Lateral Nativa do iDrive (`444×426`)** ao lado do GPS original da BMW, enquanto Rádio FM/Bluetooth continuam tocando.
-- **Ciclo Térmico Automático (`Aquecendo → Normal → Cool-Down em P → OK Desligar`):**
-  - Ao ligar o carro frio (`óleo < 75°C`), prioriza **Óleo + Água** com **limite dinâmico de RPM** (`3.000` / `3.500 RPM`) até atingir temperatura ideal, quando libera automaticamente Potência & Torque.
-  - Ao parar e engatar **`P`** após puxada forte, exibe **arco regressivo de Cool-Down (`30s` / `60s`)** para proteger o óleo da turbina **`TD04L`** — e **some na hora ao engatar Ré (`R`) / PDC**.
-- **Dimmer Noturno Automático & Peak Hold 3,5 s:** reduz brilho para ~72% ao acender os faróis e segura os picos por 3,5 segundos antes de decair.
-- **Datalog `.csv` para PC (52 colunas):** exporta logs compatíveis com **Excel** e **Datazap.me**, incluindo `fuel_type` (ActiveFlex `GAS`/`ETA`), `iat_delta_c` (*heatsoak* do intercooler) e canais profundos opcionais da DME `MEVD17.2.9` (**correção de ignição por cilindro `C1–C4`**, AFR, STFT/LTFT, WGDC, HPFP e misfires).
+### 1. Full-Screen M Cockpit · Page 1 — Performance
+Slanted segmented BMW OEM-style gauges (**Ice White `#D8E2EC` → M Tricolore `#008AC9 → #1D63B8 → #E22718`**), giant RPM with Shift-Light, ZF8 gear, real bus speed, power, torque, radial **Boost (`bar`)** arc, and N20 oil / coolant temperatures.
+
+![Page 1 — Performance](docs/assets/screen-1-performance.png)
+
+### 2. Full-Screen M Cockpit · Page 2 — Chassis & Engine
+Radial **Oil Pressure** gauge, **HPFP Rail Pressure** bar (N20 direct injection), F30 chassis with **4-wheel TPMS (RDC `psi + °C` or RPA ABS)**, **2D G-Meter**, fuel tank / range, and **AGM / IBS battery voltage**.
+
+![Page 2 — Chassis & Engine](docs/assets/screen-2-chassis.png)
+
+### 3. Full-Screen M Cockpit · Page 3 — N20 Diagnostics & Health
+Passive preventive health engine calibrated for the **BMW N20 ActiveFlex + IBS**: **Health Score (`0–100`)**, 4 subsystem monitors, smart alerts (thermostat curve, cold-oil RPM protection, AGM/cranking voltage, tires, DTCs), **7-trip history chart**, and automatic **`0–100` / `60–120 km/h`** performance timer.
+
+![Page 3 — N20 Diagnostics & Health](docs/assets/screen-3-diagnostics.png)
+
+### 4. Coolwalk Side Card Mode (Waze + M Telemetry · ZERO AudioFocus)
+Replaces the Android Auto side media tile (or runs as a dedicated **`244×480` QNX Split-Screen** alongside Waze + Spotify) **without ever stealing AudioFocus from Spotify, Deezer, YouTube Music, or BMW FM Radio**.
+
+![Coolwalk Side Card Mode](docs/assets/screen-4-coolwalk.png)
 
 ---
 
-## O que você precisa antes de começar (Pré-requisitos)
+## Key Features
 
-Para instalar o **Android Auto nativo sem fio** e o **BMW M Telemetry** na sua BMW com **NBT Evo (iDrive 6)**, você vai precisar de:
-
-1. **Central BMW NBT Evo (iDrive 6)** com tela `8.8"` (`1280×480`) — projetado para **BMW F30 (320i N20B20)** e compatível com outros chassis F-series com NBT Evo.
-2. **Apple CarPlay ativado (`S6CP`) + Antena Wi-Fi instalada na central *(Altamente Recomendado)*:**
-   - É o que habilita o **Wi-Fi interno da central (`uap0`)** no fluxo padrão sem fio, estável e sem gambiarras.
-   - *(Carros sem CarPlay ativo ainda podem rodar via USB ou Wi-Fi Direct, mas ter o `S6CP` + antena Wi-Fi torna tudo nativo e instantâneo ao entrar no carro.)*
-3. **Cabo ENET (OBD2 → RJ45)** conectado direto na porta Ethernet do seu notebook Windows/Mac/Linux (placa de rede em **DHCP automático**, sem VPN ativa para alcançar `169.254.x.x`).
-4. **Liberação temporária do SSH na central:** a BMW bloqueia SSH de fábrica; para acessar a central com segurança, usamos o **[Bavarian SSH](https://ssh.bavarian-aa.uk/)**.
-5. **Base do Android Auto Nativo (`NBT-AAD`):** este projeto roda sobre o excelente **[`Sq00ky/Supra-iDrive6-Android-Auto`](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)** (`NBT-AAD`).
+- **100% Native on the Head Unit (NO Phone Required):** renders directly on QNX Surface `1282` inside `nbt-aad` — in **Full-Screen `1280×480`** (3 pages controlled via the iDrive ZBE rotary knob) or in the **Native iDrive 6 Right Split-Screen (`444×426`)** next to BMW's built-in GPS while FM Radio or Bluetooth audio keeps playing.
+- **Automatic Thermal Lifecycle (`Warm-Up → Active → Park Cool-Down → Safe to Shut Off`):**
+  - On cold start (`oil < 75°C`), prioritizes **Oil + Coolant** with a **dynamic RPM limit** (`3,000` / `3,500 RPM`, BMW M3/M4 style) and automatically transitions to Power & Torque once warmed up.
+  - When shifting ZF8 to **`P`** after hard driving, displays a **radial cool-down countdown (`30s` / `60s`)** to protect the **`TD04L` turbocharger oil line** — and **instantly hides when shifting to Reverse (`R`) / PDC**.
+- **Auto Night Dimmer & 3.5s Peak Hold:** dims Surface `1282` to ~72% automatically when headlights turn on and holds peak markers for 3.5 seconds before smooth decay.
+- **PC Datalogging (`.csv`, 52 columns):** exports Excel & **[Datazap.me](https://datazap.me/)**-ready logs including `fuel_type` (`GAS`/`ETA`), `iat_delta_c` (intercooler heatsoak), and optional deep **DME `MEVD17.2.9`** channels (**per-cylinder ignition timing corrections `Cyl 1–4`**, AFR/Lambda, STFT/LTFT, WGDC, HPFP target vs. actual, and misfire counters).
 
 ---
 
-## Guia Passo a Passo — Do Zero até Rodar no Carro
+## Prerequisites
 
-> **⚠️ AVISO ANTI-BRICK OBRIGATÓRIO:** Nunca escreva em `/fs/sda0` sem fazer **backup byte-a-byte** dos arquivos originais (`pf*.conf` e inventário) antes, garanta energia estável (**motor ligado** ou carregador automotivo) e teste sempre binários customizados primeiro na RAM (`/dev/shmem/`). Use por sua conta e risco.
+To install wireless native **Android Auto** and **BMW M Telemetry** on a **BMW NBT Evo (iDrive 6)** head unit:
 
-### Etapa 1 — Liberar o SSH temporário da central
-1. Ligue o carro (ignição/motor ligado — garanta que nenhum outro software de diagnóstico esteja usando o cabo).
-2. Conecte o **cabo ENET** na porta OBD2 do carro e na porta Ethernet do notebook (aguarde o Windows pegar IP `169.254.x.x`).
-3. Abra o **[Bavarian SSH](https://ssh.bavarian-aa.uk/)** e libere o SSH temporário na central (`hu-omap` / `hu-jacinto`).
+1. **Compatible Head Unit:** BMW **NBT Evo (iDrive 6)** with `8.8"` (`1280×480`) widescreen display — calibrated for **BMW F30 320i (N20B20 2.0T, ZF8)** and adaptable to other F-series NBT Evo vehicles.
+2. **Active Apple CarPlay (`S6CP`) + Wi-Fi Antenna *(Strongly Recommended)*:**
+   - Enables the native head-unit Wi-Fi AP (`uap0`) for clean, seamless wireless Android Auto & telemetry streaming.
+   - *(Vehicles without factory CarPlay can still use USB or Wi-Fi Direct, though `S6CP` + Wi-Fi antenna provides the cleanest factory-like experience.)*
+3. **ENET Cable (OBD2 → RJ45)** plugged directly into a Windows/Mac/Linux Ethernet port (set to **automatic DHCP**, no active VPN interfering with `169.254.x.x`).
+4. **Temporary SSH Unlock:** BMW locks SSH from the factory; use **[Bavarian SSH](https://ssh.bavarian-aa.uk/)** to safely enable temporary SSH access.
+5. **Base Wireless Android Auto (`NBT-AAD`):** this project builds on top of **[`Sq00ky/Supra-iDrive6-Android-Auto`](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)** (`NBT-AAD`).
 
-### Etapa 2 — Fazer o Backup Obrigatório (Anti-Brick)
-Antes de instalar qualquer coisa, conecte via `ssh` e salve uma cópia local dos arquivos originais de firewall (`pf.conf`, `pf_OBD_dwc0.conf`, `pf_OBD_dwc0_bolo.conf`) e do inventário da central (`/fs/sda0`). **Nunca pule esta etapa.**
+---
 
-### Etapa 3 — Instalar o Android Auto Nativo sem fio (`NBT-AAD`)
-Você tem **2 formas** de instalar a base do Android Auto nativo na sua NBT Evo:
-- **Forma rápida (Instalador Automático):** usar o **[TurboCode NBT EVO Android Auto Installer](https://turbocode.shop/nbt-evo-android-auto/)** (instala o `NBT-AAD`, o plugin iDrive `libNbtAad.so` e as regras de firewall da porta `5277/tcp`).
-- **Forma manual (via `ssh`/`scp`):** baixar a última release oficial diretamente em **[`Sq00ky/Supra-iDrive6-Android-Auto/releases`](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto/releases)** e seguir o guia de instalação oficial do repositório.
+## Step-by-Step Setup Guide
 
-Após reiniciar a central e parear seu celular no Wi-Fi/CarPlay da BMW, o **Android Auto nativo sem fio** já estará funcionando em tela cheia na sua iDrive 6!
+> **⚠️ MANDATORY ANTI-BRICK SAFETY NOTICE:** Never write to `/fs/sda0` without first taking a **byte-exact backup** of your original firewall files (`pf*.conf`) and system inventory, ensuring stable power (**engine running** or automotive battery tender), and testing custom binaries from RAM (`/dev/shmem/`) first. Proceed at your own risk.
 
-### Etapa 4 — Baixar e aplicar o BMW M Telemetry
+### Step 1 — Unlock Temporary SSH on NBT Evo
+1. Turn on the car (engine/ignition ON; close any other OBD/diagnostic software).
+2. Connect your **ENET cable** to the OBD2 port and laptop Ethernet port (wait for `169.254.x.x` link-local IP).
+3. Run **[Bavarian SSH](https://ssh.bavarian-aa.uk/)** to unlock temporary SSH on `hu-omap` / `hu-jacinto`.
+
+### Step 2 — Take a Mandatory Pre-Install Backup
+Connect via `ssh` and copy your original `pf.conf`, `pf_OBD_dwc0.conf`, `pf_OBD_dwc0_bolo.conf`, and partition inventory to your laptop before writing anything to `/fs/sda0`. **Never skip this step.**
+
+### Step 3 — Install Native Wireless Android Auto (`NBT-AAD`)
+Choose either option to install the `NBT-AAD` base:
+- **Automated Installer (Easiest):** use **[TurboCode NBT EVO Android Auto Installer](https://turbocode.shop/nbt-evo-android-auto/)** (installs `NBT-AAD`, the `libNbtAad.so` iDrive plugin, and TCP `5277` firewall rules).
+- **Manual Install (`ssh`/`scp`):** download the latest official release from **[`Sq00ky/Supra-iDrive6-Android-Auto/releases`](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto/releases)** and follow its install guide.
+
+Reboot the head unit and pair your phone over BMW's CarPlay Wi-Fi — native wireless Android Auto is now running!
+
+### Step 4 — Clone & Apply BMW M Telemetry
 ```bash
 git clone https://github.com/Luckmita/bmw-f30-m-telemetry.git
 cd bmw-f30-m-telemetry
 ```
-1. **Teste no navegador:** abra [`docs/index.html`](docs/index.html) ou acesse o [Simulador ao Vivo](https://luckmita.github.io/bmw-f30-m-telemetry/).
-2. **Módulos QNX (`qnx-protocol/`):** integre os headers C++98 (`telemetry_protocol.hpp` v3 `68 B`, `zbe_gestures.hpp`, `menu_hold.hpp`) ao seu fork do `Supra-iDrive6-Android-Auto` (`milestone-7/src/car/`), compile com o toolchain QNX 6.5.0 (`armv7le`) e teste primeiro em RAM (`/dev/shmem/nbt-aad-test`).
-   - **Zero mexida extra no firewall:** as portas **`52780/udp`** (telemetria) e **`52790/tcp`** (sync de logs) ficam dentro da faixa `49512:65535` já liberada de fábrica em `pf.conf` na interface `uap0`.
-3. **App Companion Android (`android/`):** importe a pasta [`android/`](android/) no Android Studio (ou Gradle CLI). No celular Android, habilite **Fontes desconhecidas** nas opções de desenvolvedor do app **Android Auto**.
+1. **Try in browser:** open [`docs/index.html`](docs/index.html) or use the [Live Interactive Demo](https://luckmita.github.io/bmw-f30-m-telemetry/).
+2. **QNX Modules (`qnx-protocol/`):** integrate the C++98 headers (`telemetry_protocol.hpp` v3 `68 B`, `zbe_gestures.hpp`, `menu_hold.hpp`) into your `Supra-iDrive6-Android-Auto` fork (`milestone-7/src/car/`), compile with the QNX 6.5.0 (`armv7le`) toolchain, and test from RAM (`/dev/shmem/nbt-aad-test`) first.
+   - **Zero extra firewall edits required:** ports **`52780/udp`** (telemetry) and **`52790/tcp`** (log sync) sit inside the `49512:65535` range already permitted by factory `pf.conf` on `uap0`.
+3. **Android Companion App (`android/`):** open [`android/`](android/) in Android Studio (or Gradle CLI). Enable **Unknown sources** inside Android Auto Developer Settings on your phone.
 
 ---
 
-## Os 5 Modos de Exibição
+## The 5 Display Modes
 
-| Modo | Resolução | Precisa de Celular? | Destaques |
+| Mode | Resolution | Phone Needed? | Highlights |
 | :--- | :--- | :---: | :--- |
-| **1. Cockpit M Tela Cheia (3 Páginas)** | `1280×480` (Nativo) ou `1208×480` (AA) | **Não** | Performance · Chassi & Motor · Diagnóstico N20 |
-| **2. Janela Lateral Nativa iDrive 6** | `~812px` GPS BMW + **`444×426`** QNX | **Não** | GPS nativo BMW à esquerda + M Telemetry à direita + Rádio FM/BT intacto |
-| **3. Split-Screen M (Android Auto)** | `1036×480` AA + **`244×480`** QNX | Sim | Waze/Maps + Card do Spotify + Telemetria M simultâneos |
-| **4. Card Lateral Coolwalk** | `400×456` (Slot de mídia AA) | Sim | Arte dinâmica `512×512` via `ContentProvider` (`ZERO AudioFocus`) |
-| **5. Pílula Flutuante HUD** | `470×54` (Topo direito) | **Não** | Leitura compacta (`cv · Nm · km/L · °C · Modo`) |
+| **1. Full-Screen M Cockpit (3 Pages)** | `1280×480` (Native) or `1208×480` (AA) | **No** | Performance · Chassis & Engine · N20 Diagnostics |
+| **2. Native iDrive 6 Side Split-Screen** | `~812px` BMW GPS + **`444×426`** QNX | **No** | Native BMW GPS left + M Telemetry right + FM/BT audio intact |
+| **3. Dedicated M Split-Screen (AA)** | `1036×480` AA + **`244×480`** QNX | Yes | Waze/Maps + Spotify Card + M Telemetry simultaneously |
+| **4. Coolwalk Side Card** | `400×456` (AA Media Slot) | Yes | Dynamic `512×512` art via `ContentProvider` (`ZERO AudioFocus`) |
+| **5. Compact HUD Pill** | `470×54` (Top Right) | **No** | Minimal glanceable bar (`cv · Nm · km/L · °C · Mode`) |
 
 ---
 
-## Datalog & Exportação `.csv` para PC (`Excel` / `Datazap.me`)
+## PC Datalogging (`.csv` for Excel & Datazap.me)
 
-O [`TelemetryCsvExporter.kt`](android/app/src/main/java/com/bmw/f30telemetry/export/TelemetryCsvExporter.kt) gera arquivos `.csv` (`Locale.US`, 52 colunas) organizados em 3 grupos:
-- **Grupo A (100% Nativo QNX — sem celular e sem OBD2):** `rpm`, `speed_kmh`, `gear`, `power_cv`, `torque_nm`, `oil_temp_c`, `coolant_temp_c`, `outside_temp_c`, `avg_cons_kml`, `fuel_type`, `fuel_l`, `range_km`, `battery_v`, `tire_fl..rr_psi`, `tire_fl..rr_c`, `health_score`.
-- **Grupo B (Bônus IMU do Celular):** `g_lat`, `g_lon`.
-- **Grupo C (Datalog Profundo DME `MEVD17.2.9` — HSFZ/OBD2):** `ign_corr_cyl1..4_deg`, `ign_timing_deg`, `afr_lambda`, `stft_pct`, `ltft_pct`, `boost_target_bar`, `boost_actual_bar`, `wgdc_pct`, `iat_c`, `iat_delta_c`, `hpfp_target_bar`, `hpfp_actual_bar`, `oil_press_bar`, `misfire_cyl1..4`, `pedal_pct`, `throttle_pct`, `load_actual_pct`, `dtc_count`.
+[`TelemetryCsvExporter.kt`](android/app/src/main/java/com/bmw/f30telemetry/export/TelemetryCsvExporter.kt) exports a 52-column `Locale.US` `.csv` organized into 3 clear groups:
+- **Group A (100% Native QNX — No Phone / No OBD2):** `rpm`, `speed_kmh`, `gear`, `power_cv`, `torque_nm`, `oil_temp_c`, `coolant_temp_c`, `outside_temp_c`, `avg_cons_kml`, `fuel_type`, `fuel_l`, `range_km`, `battery_v`, `tire_fl..rr_psi`, `tire_fl..rr_c`, `health_score`.
+- **Group B (Phone IMU Bonus):** `g_lat`, `g_lon`.
+- **Group C (Deep DME `MEVD17.2.9` via HSFZ/OBD2):** `ign_corr_cyl1..4_deg`, `ign_timing_deg`, `afr_lambda`, `stft_pct`, `ltft_pct`, `boost_target_bar`, `boost_actual_bar`, `wgdc_pct`, `iat_c`, `iat_delta_c`, `hpfp_target_bar`, `hpfp_actual_bar`, `oil_press_bar`, `misfire_cyl1..4`, `pedal_pct`, `throttle_pct`, `load_actual_pct`, `dtc_count`.
 
-Veja todos os diagramas Mermaid, limiares reais do motor N20 e especificação completa em **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)**.
+See full Mermaid architecture diagrams, real N20 thermal/IBS thresholds, and technical specs in **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)**.
 
 ---
 
-## Estrutura do Repositório
+## Repository Layout
 
 ```text
 bmw-f30-m-telemetry/
-├── README.md                    # Página inicial, prints e guia passo a passo
-├── LICENSE                      # Licença MIT (com aviso de terceiros)
+├── README.md                    # English landing page, screenshots & setup guide
+├── README.pt-BR.md              # Versão completa em Português (Brasil)
+├── LICENSE                      # MIT License (with third-party notice)
 ├── docs/
-│   ├── index.html               # Simulador interativo (GitHub Pages)
-│   ├── ARCHITECTURE.md          # Blueprint completo, diagramas Mermaid e limiares N20
-│   └── assets/                  # Capturas reais das 4 telas principais
-├── android/                     # App Companion Kotlin (UDP v3, N20HealthAnalyzer, CSV Exporter)
-└── qnx-protocol/                # Protocolo binário v3 (68 B), ZBE touchpad e MENU Hold (C++98)
+│   ├── index.html               # Interactive simulator (GitHub Pages)
+│   ├── ARCHITECTURE.md          # Full blueprint, Mermaid diagrams & N20 thresholds
+│   └── assets/                  # Real screenshots + 1280x640 Social Preview banner
+├── android/                     # Kotlin Companion App (UDP v3, N20HealthAnalyzer, CSV Exporter)
+└── qnx-protocol/                # C++98 v3 binary protocol (68 B), ZBE touchpad & MENU Hold
 ```
 
 ---
 
-## Créditos & Licenças
+## Credits & Licenses
 
-- **App Companion Android, Simulador Interativo e Documentação (`android/`, `docs/`):** licenciados sob **MIT License** (veja [`LICENSE`](LICENSE)).
-- **Módulos C++ de integração QNX (`qnx-protocol/`):** interoperam com **[Sq00ky/Supra-iDrive6-Android-Auto](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)** (`NBT-AAD`, Copyright © 2026 `nanaisu`) e seguem a licença **`PolyForm-Noncommercial-1.0.0`** (uso estritamente não-comercial).
-- Este projeto não tem afiliação oficial com a BMW AG.
+- **Android Companion App, Interactive Simulator & Docs (`android/`, `docs/`):** licensed under the **MIT License** (see [`LICENSE`](LICENSE)).
+- **QNX C++ Integration Modules (`qnx-protocol/`):** interoperate with **[Sq00ky/Supra-iDrive6-Android-Auto](https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)** (`NBT-AAD`, Copyright © 2026 `nanaisu`) and remain governed by **`PolyForm-Noncommercial-1.0.0`** (strictly non-commercial use).
+- Not affiliated with or endorsed by BMW AG.
