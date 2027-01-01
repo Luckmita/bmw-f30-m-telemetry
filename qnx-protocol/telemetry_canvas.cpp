@@ -555,11 +555,11 @@ void drawGMeter2D(TelemetryCanvas& cv, int cx, int cy, int radius,
 void drawF30CarTopView(TelemetryCanvas& cv, int cx, int topY, int carH, const Palette& pal) {
     const int halfMax = 38;
     const int wheelW = 16;
-    const int wheelH = 44;
+    const int wheelH = 48;
 
     // 4 thick bright-green rounded tires (front & rear axles)
-    const int wyFront = topY + (carH * 40) / 240;
-    const int wyRear  = topY + (carH * 164) / 240;
+    const int wyFront = topY + (carH * 38) / 240;
+    const int wyRear  = topY + (carH * 162) / 240;
     roundRect(cv, cx - halfMax - 12, wyFront, cx - halfMax - 12 + wheelW, wyFront + wheelH, 4, pal.oilIdeal);
     roundRect(cv, cx + halfMax + 12 - wheelW, wyFront, cx + halfMax + 12, wyFront + wheelH, 4, pal.oilIdeal);
     roundRect(cv, cx - halfMax - 12, wyRear,  cx - halfMax - 12 + wheelW, wyRear + wheelH,  4, pal.oilIdeal);
@@ -1101,17 +1101,17 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     const int boostPct = boostValid ? clampInt(((boostMb + 200) * 100) / 1800, 0, 100) : 0;
 
     const int bcx = rightX + 108;
-    const int bcy = colTop + 116;
-    drawRadialGaugeEx(cv, bcx, bcy, 72, 28, boostPct, kRadialMGrad, 6, 16, pal);
-    drawTextCenterAA(cv, kTelFont12, bcx, colTop + 22, "0.0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, bcx - 54, colTop + 188, "-0.2", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, bcx + 54, colTop + 188, "+1.6", pal.mRed);
+    const int bcy = colTop + 118;
+    drawRadialGaugeEx(cv, bcx, bcy, 76, 28, boostPct, kRadialMGrad, 5, 13, pal);
+    drawTextCenterAA(cv, kTelFont12, bcx, colTop + 18, "0.0", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, bcx - 56, colTop + 190, "-0.2", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, bcx + 56, colTop + 190, "+1.6", pal.mRed);
 
-    drawTextCenterAA(cv, kTelFont12, bcx, bcy - 32, "BOOST", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, bcx, bcy - 34, "BOOST", pal.textMuted);
     if (boostValid) snprintf(buf, sizeof(buf), "%+.2f", boostMb / 1000.0);
     else snprintf(buf, sizeof(buf), "--");
-    drawTextCenterAA(cv, kTelFont38, bcx, bcy - 18, buf, pal.textPrimary);
-    drawTextCenterAA(cv, kTelFont13, bcx, bcy + 32, "bar", pal.textLabel);
+    drawTextCenterAA(cv, kTelFont26, bcx, bcy - 14, buf, pal.textPrimary);
+    drawTextCenterAA(cv, kTelFont13, bcx, bcy + 22, "bar", pal.textLabel);
 
     // Right side stats inside Boost card
     const int btx = rightX + 204;
@@ -1211,16 +1211,16 @@ void drawCockpitChassis(TelemetryCanvas& cv, int x0, int w, int colTop, int colH
     const bool railOk = (p.flags & nbt::car::kTelFlagRailPressValid) != 0 && p.railPressureBar > 0;
     const int railPct = railOk ? clampInt((int)(p.railPressureBar / 2), 0, 100) : 0;
     const int rcx = c1 + 92;
-    const int rcy = colTop + 152;
-    drawRadialGaugeEx(cv, rcx, rcy, 62, 26, railPct, kRadialRail, 6, 14, pal);
-    drawTextCenterAA(cv, kTelFont12, rcx, rcy - 76, "100", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, rcx - 46, rcy + 64, "0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, rcx + 48, rcy + 64, "200", pal.mRed);
+    const int rcy = colTop + 156;
+    drawRadialGaugeEx(cv, rcx, rcy, 62, 26, railPct, kRadialRail, 5, 12, pal);
+    drawTextCenterAA(cv, kTelFont12, rcx, rcy - 86, "100", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, rcx - 48, rcy + 58, "0", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, rcx + 48, rcy + 58, "200", pal.mRed);
     drawTextCenterAA(cv, kTelFont12, rcx, rcy - 30, "RAIL", pal.textMuted);
     if (railOk) snprintf(buf, sizeof(buf), "%u", (unsigned)p.railPressureBar);
     else snprintf(buf, sizeof(buf), "--");
-    drawTextCenterAA(cv, kTelFont38, rcx, rcy - 16, buf, pal.textPrimary);
-    drawTextCenterAA(cv, kTelFont12, rcx, rcy + 30, "bar", pal.textLabel);
+    drawTextCenterAA(cv, kTelFont26, rcx, rcy - 12, buf, pal.textPrimary);
+    drawTextCenterAA(cv, kTelFont12, rcx, rcy + 24, "bar", pal.textLabel);
 
     // Right side of Col 1: Ethanol % + Lambda
     const int erx = c1 + cw - 18;
@@ -1404,16 +1404,16 @@ void drawCockpitDiagnostics(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     drawTagPill(cv, c1 + cw - 14, colTop + 11, "PASSIVO ~ LOCAL", sCol, sCol, pal, true);
 
     const int hcx = c1 + cw / 2;
-    const int hcy = colTop + 122;
-    drawRadialGaugeEx(cv, hcx, hcy, 64, 28, score,
-                      score >= 85 ? kRadialGreen : kRadialMGrad, 6, 14, pal);
-    drawTextCenterAA(cv, kTelFont12, hcx, hcy - 76, "50", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, hcx - 48, hcy + 62, "0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, hcx + 48, hcy + 62, "100", sCol);
+    const int hcy = colTop + 128;
+    drawRadialGaugeEx(cv, hcx, hcy, 62, 28, score,
+                      score >= 85 ? kRadialGreen : kRadialMGrad, 5, 12, pal);
+    drawTextCenterAA(cv, kTelFont12, hcx, hcy - 86, "50", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, hcx - 48, hcy + 58, "0", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, hcx + 48, hcy + 58, "100", sCol);
     snprintf(buf, sizeof(buf), "%d", score);
-    drawTextCenterAA(cv, kTelFont38, hcx, hcy - 26, buf, sCol);
-    drawTextCenterAA(cv, kTelFont12, hcx, hcy + 18, "/ 100", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, hcx, hcy + 34, sLbl, sCol);
+    drawTextCenterAA(cv, kTelFont26, hcx, hcy - 26, buf, sCol);
+    drawTextCenterAA(cv, kTelFont12, hcx, hcy + 10, "/ 100", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, hcx, hcy + 26, sLbl, sCol);
 
     const char* subs[4] = { "Termico N20", "Mistura Lambda", "Eletrica AGM", "Codigos DTC" };
     for (int i = 0; i < 4; ++i) {
