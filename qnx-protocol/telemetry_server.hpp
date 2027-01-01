@@ -14,6 +14,7 @@
 // - Plain C++98 for QNX 6.5.0 ARMv7 (GCC 4.4.2).
 
 #include "car/f30_most_telemetry.hpp"
+#include "car/hsfz_dme_poller.hpp"
 #include "car/telemetry_protocol.hpp"
 #include "most/client.hpp"
 
@@ -137,17 +138,54 @@ public:
         pthread_detach(thread_);
         printf("[Telemetry] BMW F30 M Telemetry UDP server listening on :%d/udp (v%d, %d B)\n",
                port, (int)kTelemetryVersion, (int)kTelemetryPacketBytes);
+        hsfzPoller_.start(&TelemetryServer::onHsfzObdTramp, this);
         return true;
     }
 
     void stop() {
         if (!running_) return;
         running_ = false;
+        hsfzPoller_.stop();
         if (sock_ >= 0) {
             close(sock_);
             sock_ = -1;
         }
         flushRamLogToShare();
+    }
+
+    // Called from HsfzDmePoller thread (read-only ISO 15031 Mode 0x01 via FEM/ZGW 169.254.16.87:6801 -> DME 0x12).
+    void setDmeObdReading(const HsfzObdReading& r) {
+        pthread_mutex_lock(&lock_);
+        NbtTelemetryPacket& p = collector_.mutablePacket();
+        if (r.hasMap) {
+            const int baro = r.hasBaro ? (int)r.baroKpa : 98;
+            p.boostMbar = (int16_t)(((int)r.mapKpa - baro) * 10);
+            p.flags |= kTelFlagBoostValid;
+        }
+        if (r.hasRail) {
+            p.railPressureBar = r.railBar;
+            p.flags |= kTelFlagRailPressValid;
+        }
+        if (r.hasBatt) {
+            p.batteryMv = r.battMv;
+            p.flags |= kTelFlagVoltageValid;
+        }
+        if (r.hasFuel) {
+            p.fuelLiters = r.fuelLiters;
+            p.flags |= kTelFlagFuelValid;
+        }
+        if (r.hasOutside) {
+            p.outsideTempTenthsC = r.outsideTenthsC;
+            p.flags |= kTelFlagOutsideValid;
+        }
+        if (r.hasEthanol) {
+            p.fuelType = (r.ethanolPct >= 65)
+                ? (uint8_t)kFuelEthanol
+                : ((r.ethanolPct <= 35) ? (uint8_t)kFuelGasoline : (uint8_t)kFuelFlexAuto);
+        }
+        // Confirmed on this BMW 320i F30: no RDC (0x20); uses DSC (0x29) indirect RPA monitor.
+        p.flags |= kTelFlagRpaValid;
+        pthread_mutex_unlock(&lock_);
     }
 
     // Called from main.cpp when outside temperature or engine temps arrive via EngineTempsObserver.
@@ -272,6 +310,10 @@ private:
         struct timespec t;
         clock_gettime(CLOCK_MONOTONIC, &t);
         return (uint32_t)t.tv_sec * 1000u + (uint32_t)(t.tv_nsec / 1000000u);
+    }
+
+    static void onHsfzObdTramp(const HsfzObdReading& r, void* self) {
+        ((TelemetryServer*)self)->setDmeObdReading(r);
     }
 
     // DSI callback thread: MUST NEVER block or allocate heap.
@@ -401,14 +443,16 @@ private:
         if (!f) return;
         if (mode[0] == 'w') {
             ramRows_ = 0;
-            fprintf(f, "seq,rpm,speed_kmh10,torque_nm10,power_kw10,coolant_c10,oil_c10,gear,drive_mode,glat_mg,glon_mg,cooldown_s\n");
+            fprintf(f, "seq,rpm,speed_kmh10,torque_nm10,power_kw10,coolant_c10,oil_c10,gear,drive_mode,glat_mg,glon_mg,cooldown_s,boost_mbar,rail_bar,batt_mv,fuel_l,range_km\n");
         }
-        fprintf(f, "%u,%u,%u,%d,%d,%d,%d,%u,%u,%d,%d,%u\n",
+        fprintf(f, "%u,%u,%u,%d,%d,%d,%d,%u,%u,%d,%d,%u,%d,%u,%u,%u,%u\n",
                 (unsigned)p.seq, (unsigned)p.rpm, (unsigned)p.speedKmhTenths,
                 (int)p.torqueNmTenths, (int)p.powerKwTenths,
                 (int)p.coolantTempTenthsC, (int)p.oilTempTenthsC,
                 (unsigned)p.gearCode, (unsigned)p.driveMode,
-                (int)p.gLatMilli, (int)p.gLonMilli, (unsigned)p.turboCooldownSec);
+                (int)p.gLatMilli, (int)p.gLonMilli, (unsigned)p.turboCooldownSec,
+                (int)p.boostMbar, (unsigned)p.railPressureBar, (unsigned)p.batteryMv,
+                (unsigned)p.fuelLiters, (unsigned)p.rangeKm);
         fclose(f);
         ++ramRows_;
     }
@@ -472,6 +516,7 @@ private:
     pthread_t thread_;
     pthread_mutex_t lock_;
     F30MostTelemetryCollector collector_;
+    HsfzDmePoller hsfzPoller_;
     struct sockaddr_in peerAddr_;
     bool peerValid_;
     uint32_t peerLastSeenMs_;

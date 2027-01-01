@@ -881,7 +881,7 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
         snprintf(buf, sizeof(buf), "%.2f", p.boostMbar / 1000.0);
     else snprintf(buf, sizeof(buf), "--");
     drawTextCenterAA(cv, kTelFont22, rightX + 76, botY + boH / 2 + 2, buf, pal.textPrimary);
-    drawTextAA(cv, kTelFont13, rightX + 148, botY + 26, "DME / OBD2", pal.textMuted);
+    drawTextAA(cv, kTelFont13, rightX + 148, botY + 26, "DME / HSFZ", pal.textMuted);
     drawTextAA(cv, kTelFont16, rightX + 148, botY + 52, "bar rel.", pal.textLabel);
 
     const int thY = botY + boH + 12;
@@ -967,6 +967,9 @@ void drawCockpitChassis(TelemetryCanvas& cv, int x0, int w, int colTop, int colH
             snprintf(buf, sizeof(buf), "%d.%d", psi10 / 10, psi10 % 10);
             drawTextAA(cv, kTelFont22, tx + 8, ty + 24, buf, pal.textPrimary);
             drawTextAA(cv, kTelFont13, tx + 8, ty + 48, "psi", pal.oilIdeal);
+        } else if ((p.flags & nbt::car::kTelFlagRpaValid) != 0) {
+            drawTextAA(cv, kTelFont22, tx + 8, ty + 24, "OK", pal.oilIdeal);
+            drawTextAA(cv, kTelFont13, tx + 8, ty + 48, "RPA", pal.oilIdeal);
         } else {
             drawTextAA(cv, kTelFont22, tx + 8, ty + 24, "--", pal.textMuted);
         }
@@ -974,7 +977,10 @@ void drawCockpitChassis(TelemetryCanvas& cv, int x0, int w, int colTop, int colH
         const int wx = isRight ? (bx + 30) : (bx - 36);
         fillRect(cv, wx, ty + 14, wx + 6, ty + 52, pal.oilIdeal);
     }
-    drawTextCenterAA(cv, kTelFont13, bx, colTop + 324, "MONITORAMENTO PASSIVO F30", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont13, bx, colTop + 324,
+                     ((p.flags & nbt::car::kTelFlagRpaValid) != 0 && (p.flags & nbt::car::kTelFlagTpmsRdcValid) == 0)
+                         ? "RPA ATIVO (DSC F30)" : "MONITORAMENTO PASSIVO F30",
+                     pal.textMuted);
 
     // Col 3: G-Meter 2D + Fuel + Battery
     const int c3 = c2 + cw + 12;

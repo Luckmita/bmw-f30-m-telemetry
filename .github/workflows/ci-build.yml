@@ -19,6 +19,7 @@ jobs:
           mkdir -p /tmp/test-include/car
           cp qnx-protocol/telemetry_protocol.hpp /tmp/test-include/car/
           cp qnx-protocol/f30_most_telemetry.hpp /tmp/test-include/car/
+          cp qnx-protocol/hsfz_dme_poller.hpp /tmp/test-include/car/
           cp qnx-protocol/zbe_gestures.hpp /tmp/test-include/car/
           cp qnx-protocol/touch_frame.hpp /tmp/test-include/
           cp qnx-protocol/touch_frame.hpp /tmp/test-include/car/
@@ -26,10 +27,12 @@ jobs:
           cp qnx-protocol/telemetry_font_aa.hpp /tmp/test-include/
           g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_telemetry_protocol.cpp -o /tmp/test_telemetry_protocol
           g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_f30_most_telemetry.cpp -o /tmp/test_f30_most_telemetry
+          g++ -std=c++98 -Wall -Wextra -DNBT_HOST_TEST -I/tmp/test-include qnx-protocol/tests/test_hsfz_dme.cpp -o /tmp/test_hsfz_dme
           g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/tests/test_zbe_gestures.cpp -o /tmp/test_zbe_gestures
           g++ -std=c++98 -Wall -Wextra -I/tmp/test-include qnx-protocol/telemetry_canvas.cpp qnx-protocol/tests/test_telemetry_canvas.cpp -lm -o /tmp/test_telemetry_canvas
           /tmp/test_telemetry_protocol
           /tmp/test_f30_most_telemetry
+          /tmp/test_hsfz_dme
           /tmp/test_zbe_gestures
           /tmp/test_telemetry_canvas
 
