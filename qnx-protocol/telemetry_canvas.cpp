@@ -1064,11 +1064,11 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     const int gearCx = innerR - 172;
     const uint32_t gearAccent = (shiftNow || sportMode) ? pal.mRed : pal.mLightBlue;
     const uint32_t gearCol = shiftNow ? pal.pureWhite : gearAccent;
-    drawTextCenterAA(cv, kTelFont12, gearCx, colTop + 8, "ZF8", shiftNow ? pal.iceWhite : pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, gearCx, colTop + 7, "ZF8", shiftNow ? pal.iceWhite : pal.textMuted);
     const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
         ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawTextCenterAA(cv, kTelFont58, gearCx, colTop + 18, gear, gearCol);
-    roundRect(cv, gearCx - 26, colTop + 78, gearCx + 26, colTop + 81, 2, gearAccent);
+    drawTextCenterAA(cv, kTelFont58, gearCx, colTop + 12, gear, gearCol);
+    roundRect(cv, gearCx - 26, colTop + 83, gearCx + 26, colTop + 86, 2, gearAccent);
 
     // Right-aligned Speed
     const int spdX = innerR;
@@ -1077,13 +1077,13 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     drawTextRightAA(cv, kTelFont38, spdX, colTop + 32, buf, pal.textPrimary);
 
     // 28 slanted M Tricolore RPM segments
-    drawSegmentedBar(cv, innerL, colTop + 90, innerW, 24, 28, 3, 7, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
+    drawSegmentedBar(cv, innerL, colTop + 93, innerW, 24, 28, 3, 7, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
     for (int i = 0; i <= 6; ++i) {
         snprintf(buf, sizeof(buf), "%d", i);
         const int tx = innerL + ((innerW - 24) * i) / 7;
-        drawTextAA(cv, kTelFont12, tx, colTop + 120, buf, shiftNow ? pal.iceWhite : pal.textMuted);
+        drawTextAA(cv, kTelFont12, tx, colTop + 122, buf, shiftNow ? pal.iceWhite : pal.textMuted);
     }
-    drawTextRightAA(cv, kTelFont12, innerR, colTop + 120, "7 x1000", pal.mRed);
+    drawTextRightAA(cv, kTelFont12, innerR, colTop + 122, "7 x1000", pal.mRed);
 
     // Divider 1
     fillRect(cv, innerL, colTop + 146, innerR, colTop + 147, shiftNow ? pal.mRed : pal.border);
