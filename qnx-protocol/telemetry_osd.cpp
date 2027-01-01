@@ -30,13 +30,16 @@ void nap(const volatile bool& running, int ms) {
 int postFrame(screen_window_t win, void* const* bufs, void* const* ptrs, int& frame,
               int pw, int ph, const nbt::car::NbtTelemetryPacket* pkt,
               const TelemetryPeakTracker* peaks, uint8_t mode, bool aaActive,
-              uint8_t page, uint8_t phasePreview, bool readyOff) {
+              uint8_t page, uint8_t phasePreview, bool readyOff,
+              const nbt::car::TelemetryExtras* extras = NULL,
+              const char* toastText = NULL, uint8_t toastSev = 0) {
     TelemetryCanvas cv;
     cv.px = (uint32_t*)ptrs[frame % 2];
     cv.w = pw;
     cv.h = ph;
     cv.stride = pw;
-    if (pkt && peaks) telemetryPaint(cv, *pkt, *peaks, mode, aaActive, page, phasePreview, readyOff);
+    if (pkt && peaks) telemetryPaint(cv, *pkt, *peaks, mode, aaActive, page, phasePreview, readyOff,
+                                     extras, toastText, toastSev);
     else telemetryClear(cv);
     int rect[4] = { 0, 0, pw, ph };
     const int rc = screen_post_window(win, (screen_buffer_t)bufs[frame % 2], 1, rect, 0);
@@ -224,9 +227,13 @@ void TelemetryOsd::loop() {
         const bool vis = (st & 1) != 0;
         const bool aaActive = (st & 2) != 0;
         const uint8_t mode = (uint8_t)((st >> 8) & 0xFF);
-        const bool wantPixels = vis &&
-                                mode != (uint8_t)nbt::car::kTelemetryOff &&
-                                mode != (uint8_t)nbt::car::kTelemetryCoolwalkCard;
+        char toastBuf[64];
+        toastBuf[0] = 0;
+        uint8_t toastSev = 0;
+        const bool hasToast = (server_ != NULL) && server_->getActiveToast(toastBuf, sizeof(toastBuf), toastSev);
+        const bool wantPixels = vis && (hasToast ||
+                                        (mode != (uint8_t)nbt::car::kTelemetryOff &&
+                                         mode != (uint8_t)nbt::car::kTelemetryCoolwalkCard));
         if (!wantPixels) {
             if (drawn) {
                 postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false, 0, 0, false);
@@ -237,15 +244,18 @@ void TelemetryOsd::loop() {
         }
         if (server_) {
             const nbt::car::NbtTelemetryPacket pkt = server_->snapshot();
+            const nbt::car::TelemetryExtras extras = server_->extrasSnapshot();
             uint8_t page = 0;
             uint8_t phasePreview = 0;
             bool readyOff = false;
             server_->getOsdUiState(page, phasePreview, readyOff);
             peaks.update(pkt, osdNowMs());
-            postFrame(win, bufs, ptrs, frame, pw, ph, &pkt, &peaks, mode, aaActive, page, phasePreview, readyOff);
+            postFrame(win, bufs, ptrs, frame, pw, ph, &pkt, &peaks, mode, aaActive,
+                      page, phasePreview, readyOff, &extras,
+                      hasToast ? toastBuf : NULL, toastSev);
             drawn = true;
         }
-        nap(running_, 50); // 20 Hz for smooth lift-off glide-down animation
+        nap(running_, 50); // 20 Hz for smooth boost & lift-off glide animations
     }
 
     if (drawn) postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false, 0, 0, false);

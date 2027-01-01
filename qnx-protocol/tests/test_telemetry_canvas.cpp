@@ -34,7 +34,30 @@ static unsigned long long sumRgbRect(const uint32_t* px, int x0, int y0, int x1,
     return sum;
 }
 
-int main() {
+static void savePpm(const char* path, const uint32_t* px, int w, int h) {
+    FILE* f = fopen(path, "wb");
+    if (!f) {
+        fprintf(stderr, "savePpm: cannot open %s\n", path);
+        return;
+    }
+    fprintf(f, "P6\n%d %d\n255\n", w, h);
+    unsigned char rgb[3];
+    for (int i = 0; i < w * h; ++i) {
+        const uint32_t c = px[i];
+        const unsigned a = (c >> 24) & 0xFFu;
+        const unsigned r = (c >> 16) & 0xFFu;
+        const unsigned g = (c >> 8) & 0xFFu;
+        const unsigned b = c & 0xFFu;
+        // Composite over dark #0B0D10 backdrop for realistic screen inspection
+        rgb[0] = (unsigned char)((r * a + 0x0Bu * (255u - a)) / 255u);
+        rgb[1] = (unsigned char)((g * a + 0x0Du * (255u - a)) / 255u);
+        rgb[2] = (unsigned char)((b * a + 0x10u * (255u - a)) / 255u);
+        fwrite(rgb, 1, 3, f);
+    }
+    fclose(f);
+}
+
+int main(int argc, char** argv) {
     using namespace nbt;
     using namespace nbt::car;
 
@@ -104,19 +127,40 @@ int main() {
     assert(peaks.dispPowerCv == 0);
     assert(peaks.dispTorqueNm == 0);
 
-    // Peak hold decay check after >= 3500 ms
+    // Peak hold decay check after >= 3500 ms, while tripPeak* MUST remain permanently preserved!
     assert(peaks.peakPowerCv < 184);
     assert(peaks.peakTorqueNm < 270);
     assert(peaks.peakRpm < 4200);
+    assert(peaks.tripPeakPowerCv == 184);
+    assert(peaks.tripPeakTorqueNm == 270);
+    assert(peaks.tripPeakRpm == 4200);
+    assert(peaks.tripPeakSpeedKmh == 98);
+
+    // Smooth 20 Hz boost easing + Stage 1 trip peak boost
+    NbtTelemetryPacket boostPkt = pkt;
+    boostPkt.flags |= kTelFlagBoostValid;
+    boostPkt.boostMbar = -50;
+    peaks.update(boostPkt, 7100u);
+    assert(peaks.hasDispBoost && peaks.dispBoostMbar == -50);
+    boostPkt.boostMbar = 1450;
+    peaks.update(boostPkt, 7150u); // 50 ms step: eased, NOT snapped straight to 1450!
+    assert(peaks.dispBoostMbar > -50 && peaks.dispBoostMbar < 1450);
+    assert(peaks.hasTripPeakBoost && peaks.tripPeakBoostMbar == 1450);
+    for (uint32_t t = 7200u; t <= 8200u; t += 50u) peaks.update(boostPkt, t);
+    assert(peaks.dispBoostMbar == 1450);
 
     // Restore full values for visual checks
-    peaks.update(pkt, 7500u);
+    peaks.update(pkt, 8300u);
 
-    // 1. kTelemetryOff and kTelemetryCoolwalkCard -> 100% transparent
+    // 1. kTelemetryOff and kTelemetryCoolwalkCard -> 100% transparent when no toast
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryOff, true);
     assert(countNonZeroRect(buf, 0, 0, kW, kH) == 0);
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryCoolwalkCard, true);
     assert(countNonZeroRect(buf, 0, 0, kW, kH) == 0);
+    // Floating toast renders even when mode is OFF
+    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryOff, true, 0, 0, false, NULL, "MODO: DESLIGADO", 0);
+    assert(countNonZeroRect(buf, 410, 18, 870, 66) > 15000);
+    assert(countNonZeroRect(buf, 0, 100, kW, kH) == 0);
 
     // 2. kTelemetrySplitScreen -> 0 px in 0..1035, non-zero in 1036..1279
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetrySplitScreen, true);
@@ -144,24 +188,31 @@ int main() {
     const unsigned long long nightRgb = sumRgbRect(buf, 794, 16, 1264, 70);
     assert(nightRgb > 0 && nightRgb < dayRgb);
 
-    // 6. kTelemetryFullCockpit: 100% opaque (alpha == 0xFF) + left rail clear when aaActive=true
-    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 0, false);
-    assert(countNonZeroRect(buf, 0, 0, 72, kH) == 0);
-    assert(((buf[200 * kW + 100] >> 24) & 0xFFu) == 0xFFu); // opaque background!
-    // Pages 1 (Chassi) and 2 (Diag) render cleanly
-    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 1, 0, false);
-    assert(countNonZeroRect(buf, 0, 0, 72, kH) == 0);
-    assert(countNonZeroRect(buf, 72, 0, kW, kH) > 400000);
-    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, false, 2, 0, false);
-    assert(countNonZeroRect(buf, 0, 0, 72, kH) > 10000);
+    // 6. kTelemetryFullCockpit: 100% opaque (alpha == 0xFF) + left 128 px AA dock clear when aaActive=true
+    TelemetryExtras ex;
+    ex.hasEthanol = true; ex.ethanolPct = 27;
+    ex.hasLambda = true;  ex.lambdaMilli = 980;
+    ex.hasMaf = true;     ex.mafTenthsGs = 185;
+    ex.hasTiming = true;  ex.timingHalfDeg = 22;
+    ex.hasDtc = true;     ex.dtcCount = 0; ex.milOn = false;
+
+    telemetryPaint(cv, boostPkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 0, false, &ex);
+    assert(countNonZeroRect(buf, 0, 0, 128, kH) == 0);
+    assert(((buf[200 * kW + 160] >> 24) & 0xFFu) == 0xFFu); // opaque background!
+    // Pages 1 (Chassi + DME extras + wide tires) and 2 (Diag + Trip Peaks) render cleanly
+    telemetryPaint(cv, boostPkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 1, 0, false, &ex);
+    assert(countNonZeroRect(buf, 0, 0, 128, kH) == 0);
+    assert(countNonZeroRect(buf, 128, 0, kW, kH) > 400000);
+    telemetryPaint(cv, boostPkt, peaks, (uint8_t)kTelemetryFullCockpit, false, 2, 0, false, &ex);
+    assert(countNonZeroRect(buf, 0, 0, 128, kH) > 10000);
 
     // 7. Thermal phase views (WARMUP, COOLDOWN, READY_OFF) + Reverse override
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 1, false); // WARMUP preview
-    assert(countNonZeroRect(buf, 72, 68, kW, kH) > 300000);
+    assert(countNonZeroRect(buf, 128, 68, kW, kH) > 300000);
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 2, false); // COOLDOWN preview
-    assert(countNonZeroRect(buf, 72, 68, kW, kH) > 300000);
+    assert(countNonZeroRect(buf, 128, 68, kW, kH) > 300000);
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 3, true);  // READY_OFF preview
-    assert(countNonZeroRect(buf, 72, 68, kW, kH) > 300000);
+    assert(countNonZeroRect(buf, 128, 68, kW, kH) > 300000);
 
     NbtTelemetryPacket th = pkt;
     th.oilTempTenthsC = 550; // < 75 C
@@ -191,6 +242,72 @@ int main() {
     assert(strcmp(order, "0x501,0x504,0x505,0x502") == 0);
     telemetryRenderOrder(order, sizeof(order), "0x501,0x504,0x503,0x502,0x100", 1281, 1284, 1285);
     assert(strcmp(order, "0x501,0x504,0x505,0x503,0x502,0x100") == 0);
+
+    if (argc >= 3 && strcmp(argv[1], "--dump") == 0) {
+        char p[512];
+        NbtTelemetryPacket demo;
+        initTelemetryPacket(demo);
+        demo.rpm = 5394;
+        demo.gearCode = 17; // S5
+        demo.driveMode = (uint8_t)kDriveModeSportPlus;
+        demo.speedKmhTenths = 1520;
+        demo.powerKwTenths = 1375; // 187 cv
+        demo.torqueNmTenths = 3390; // 339 Nm
+        demo.boostMbar = 960;
+        demo.oilTempTenthsC = 980;
+        demo.coolantTempTenthsC = 910;
+        demo.outsideTempTenthsC = 240;
+        demo.railPressureBar = 147;
+        demo.fuelLiters = 43;
+        demo.rangeKm = 478;
+        demo.batteryMv = 14400;
+        demo.gLatMilli = 180;
+        demo.gLonMilli = 260;
+        demo.flags = (uint32_t)(kTelFlagRpmValid | kTelFlagGearValid | kTelFlagSpeedValid |
+                                kTelFlagPowerValid | kTelFlagTorqueValid | kTelFlagBoostValid |
+                                kTelFlagOilValid | kTelFlagCoolantValid | kTelFlagOutsideValid |
+                                kTelFlagRailPressValid | kTelFlagFuelValid | kTelFlagVoltageValid |
+                                kTelFlagGForceValid | kTelFlagRpaValid);
+
+        TelemetryExtras dex;
+        dex.hasEthanol = true; dex.ethanolPct = 25;
+        dex.hasLambda = true;  dex.lambdaMilli = 1000;
+        dex.hasMaf = true;     dex.mafTenthsGs = 185;
+        dex.hasTiming = true;  dex.timingHalfDeg = 22;
+        dex.hasDtc = true;     dex.dtcCount = 0; dex.milOn = false;
+
+        TelemetryPeakTracker dpeaks;
+        NbtTelemetryPacket peakPkt = demo;
+        peakPkt.boostMbar = 1450;
+        peakPkt.powerKwTenths = 1824; // 248 cv
+        peakPkt.torqueNmTenths = 3680; // 368 Nm
+        peakPkt.speedKmhTenths = 1800; // 180 km/h
+        peakPkt.rpm = 6420;
+        dpeaks.update(peakPkt, 1000u);
+        NbtTelemetryPacket minPkt = demo;
+        minPkt.boostMbar = -50;
+        dpeaks.update(minPkt, 2000u);
+        for (uint32_t t = 2050u; t <= 4000u; t += 50u) dpeaks.update(demo, t);
+        // Set crisp live bar display values matching screen-1..4.png
+        dpeaks.dispPowerCv = 187;
+        dpeaks.dispTorqueNm = 339;
+        dpeaks.dispBoostMbar = 960;
+
+        telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetryFullCockpit, true, 0, 0, false, &dex);
+        snprintf(p, sizeof(p), "%s/page1_perf.ppm", argv[2]); savePpm(p, buf, kW, kH);
+
+        telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetryFullCockpit, true, 1, 0, false, &dex);
+        snprintf(p, sizeof(p), "%s/page2_chassis.ppm", argv[2]); savePpm(p, buf, kW, kH);
+
+        telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetryFullCockpit, true, 2, 0, false, &dex);
+        snprintf(p, sizeof(p), "%s/page3_diag.ppm", argv[2]); savePpm(p, buf, kW, kH);
+
+        telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetryIdriveSplit, false, 0, 0, false, &dex);
+        snprintf(p, sizeof(p), "%s/split_idrive.ppm", argv[2]); savePpm(p, buf, kW, kH);
+
+        telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetrySplitScreen, true, 0, 0, false, &dex, "MODO: AA SPLIT", 0);
+        snprintf(p, sizeof(p), "%s/aa_split_toast.ppm", argv[2]); savePpm(p, buf, kW, kH);
+    }
 
     free(buf);
     printf("test_telemetry_canvas: ALL PASSED\n");

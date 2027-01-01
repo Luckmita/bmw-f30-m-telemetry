@@ -13,6 +13,10 @@
 //   0x2F -> Fuel Tank Level (byte * 60 / 255 Liters)
 //   0x46 -> Ambient Outside Temp (byte - 40 C)
 //   0x52 -> ActiveFlex Ethanol % (byte * 100 / 255 %)
+//   0x10 -> MAF air flow rate (uint16_be / 100 g/s -> tenths g/s)
+//   0x34 -> Wideband Lambda equivalence ratio (uint16_be * 1000 / 32768)
+//   0x0E -> Timing advance ((byte - 128) / 2 deg -> half-deg signed)
+//   0x01 -> Monitor status: MIL (bit 7) + confirmed DTC count (bits 6..0)
 //
 // 100% READ-ONLY (ISO 15031 Mode 0x01 only, zero writes, zero DTC clears, zero flash edits).
 // Plain C++98, zero heap allocation, host-testable with -DNBT_HOST_TEST.
@@ -62,6 +66,15 @@ struct HsfzObdReading {
     int16_t outsideTenthsC;
     bool hasEthanol;
     uint8_t ethanolPct;
+    bool hasMaf;
+    uint16_t mafTenthsGs;
+    bool hasLambda;
+    uint16_t lambdaMilli;
+    bool hasTiming;
+    int16_t timingHalfDeg;
+    bool hasDtc;
+    uint8_t dtcCount;
+    bool milOn;
 
     HsfzObdReading()
         : hasMap(false), mapKpa(0),
@@ -70,7 +83,11 @@ struct HsfzObdReading {
           hasBatt(false), battMv(0),
           hasFuel(false), fuelLiters(0),
           hasOutside(false), outsideTenthsC(0),
-          hasEthanol(false), ethanolPct(0) {}
+          hasEthanol(false), ethanolPct(0),
+          hasMaf(false), mafTenthsGs(0),
+          hasLambda(false), lambdaMilli(0),
+          hasTiming(false), timingHalfDeg(0),
+          hasDtc(false), dtcCount(0), milOn(false) {}
 };
 
 // Encodes an HSFZ diagnostic frame: [len:4 BE][ctrl=0x0001:2 BE][src][dst][uds...].
@@ -138,6 +155,29 @@ inline bool parseDmeMode01Response(const uint8_t* uds, size_t len, HsfzObdReadin
         case 0x52u: // Ethanol % (A * 100 / 255)
             r.ethanolPct = (uint8_t)(((uint32_t)uds[2] * 100u + 127u) / 255u);
             r.hasEthanol = true;
+            return true;
+        case 0x10u: { // MAF air flow rate (0.01 g/s per LSB -> tenths g/s)
+            if (len < 4) return false;
+            const uint16_t raw = (uint16_t)(((uint16_t)uds[2] << 8) | uds[3]);
+            r.mafTenthsGs = (uint16_t)((raw + 5u) / 10u);
+            r.hasMaf = true;
+            return true;
+        }
+        case 0x34u: { // Wideband Lambda equivalence ratio (raw * 1000 / 32768)
+            if (len < 4) return false;
+            const uint16_t raw = (uint16_t)(((uint16_t)uds[2] << 8) | uds[3]);
+            r.lambdaMilli = (uint16_t)(((uint32_t)raw * 1000u + 16384u) / 32768u);
+            r.hasLambda = true;
+            return true;
+        }
+        case 0x0Eu: // Timing advance (A - 128 in 0.5 deg units)
+            r.timingHalfDeg = (int16_t)((int)uds[2] - 128);
+            r.hasTiming = true;
+            return true;
+        case 0x01u: // Monitor status: MIL (bit 7) + DTC count (bits 6..0)
+            r.milOn = (uds[2] & 0x80u) != 0u;
+            r.dtcCount = (uint8_t)(uds[2] & 0x7Fu);
+            r.hasDtc = true;
             return true;
         default:
             return false;
@@ -340,16 +380,24 @@ private:
                 tick = 0;
             }
 
-            // Fast cycle (4 Hz): MAP (Boost) + HPFP Rail Pressure
+            // Fast cycle (~12 Hz, 80 ms): MAP (Boost) + HPFP Rail Pressure
             bool ok = queryPid(sock_, 0x0Bu, latest) && queryPid(sock_, 0x23u, latest);
 
-            // Slow cycle (every ~2 s): Baro, Battery, Fuel L, Outside Temp, Ethanol %
-            if (ok && (tick % 8u) == 0u) {
+            // Medium cycle (every ~0.5 s): Lambda, MAF, Timing Advance
+            if (ok && (tick % 6u) == 0u) {
+                ok = queryPid(sock_, 0x34u, latest) &&
+                     queryPid(sock_, 0x10u, latest) &&
+                     queryPid(sock_, 0x0Eu, latest);
+            }
+
+            // Slow cycle (every ~2.0 s): Baro, Battery, Fuel L, Outside Temp, Ethanol %, MIL/DTC count
+            if (ok && (tick % 25u) == 0u) {
                 ok = queryPid(sock_, 0x33u, latest) &&
                      queryPid(sock_, 0x42u, latest) &&
                      queryPid(sock_, 0x2Fu, latest) &&
                      queryPid(sock_, 0x46u, latest) &&
-                     queryPid(sock_, 0x52u, latest);
+                     queryPid(sock_, 0x52u, latest) &&
+                     queryPid(sock_, 0x01u, latest);
             }
 
             if (!ok) {
@@ -362,14 +410,18 @@ private:
                 liveLogged_ = true;
                 const int baro = latest.hasBaro ? (int)latest.baroKpa : 98;
                 const int boostMbar = ((int)latest.mapKpa - baro) * 10;
-                printf("[HSFZ] DME 0x12 live: boost=%d mbar (MAP=%u Baro=%d), rail=%u bar, batt=%u mV, fuel=%u L, eth=%u%%\n",
+                printf("[HSFZ] DME 0x12 live: boost=%d mbar (MAP=%u Baro=%d), rail=%u bar, batt=%u mV, "
+                       "fuel=%u L, eth=%u%%, lambda=%u.%03u, maf=%u.%u g/s, dtc=%u%s\n",
                        boostMbar, (unsigned)latest.mapKpa, baro, (unsigned)latest.railBar,
-                       (unsigned)latest.battMv, (unsigned)latest.fuelLiters, (unsigned)latest.ethanolPct);
+                       (unsigned)latest.battMv, (unsigned)latest.fuelLiters, (unsigned)latest.ethanolPct,
+                       (unsigned)(latest.lambdaMilli / 1000u), (unsigned)(latest.lambdaMilli % 1000u),
+                       (unsigned)(latest.mafTenthsGs / 10u), (unsigned)(latest.mafTenthsGs % 10u),
+                       (unsigned)latest.dtcCount, latest.milOn ? " [MIL]" : "");
             }
 
             if (cb_) cb_(latest, user_);
             ++tick;
-            usleep(250000); // 4 Hz
+            usleep(80000); // ~12 Hz fast poll
         }
         if (sock_ >= 0) {
             close(sock_);

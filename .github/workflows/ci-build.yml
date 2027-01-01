@@ -36,6 +36,43 @@ jobs:
           /tmp/test_zbe_gestures
           /tmp/test_telemetry_canvas
 
+      - name: Render QNX Surface 1285 preview PNGs
+        run: |
+          mkdir -p /tmp/qnx-previews
+          /tmp/test_telemetry_canvas --dump /tmp/qnx-previews
+          python3 - <<'PY'
+          import glob, os, struct, zlib
+          def ppm_to_png(src, dst):
+              with open(src, 'rb') as f:
+                  header = b''
+                  tokens = []
+                  while len(tokens) < 4:
+                      line = f.readline()
+                      if line.startswith(b'#'): continue
+                      tokens.extend(line.split())
+                  w, h, mv = int(tokens[1]), int(tokens[2]), int(tokens[3])
+                  data = f.read(w * h * 3)
+              raw = bytearray()
+              stride = w * 3
+              for y in range(h):
+                  raw.append(0)
+                  raw.extend(data[y*stride:(y+1)*stride])
+              def chunk(t, d):
+                  return struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+              png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)) + chunk(b'IDAT', zlib.compress(bytes(raw), 6)) + chunk(b'IEND', b'')
+              with open(dst, 'wb') as out:
+                  out.write(png)
+          for p in sorted(glob.glob('/tmp/qnx-previews/*.ppm')):
+              ppm_to_png(p, os.path.splitext(p)[0] + '.png')
+              print('Converted', p)
+          PY
+
+      - name: Upload QNX renderer preview PNGs
+        uses: actions/upload-artifact@v4
+        with:
+          name: qnx-renderer-previews
+          path: /tmp/qnx-previews/*.png
+
   android-apk:
     runs-on: ubuntu-latest
     steps:

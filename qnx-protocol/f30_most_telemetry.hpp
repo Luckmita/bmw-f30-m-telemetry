@@ -6,7 +6,7 @@
 // Verified BMW F30 (320i N20B20, NBT Evo ID6) MOST FBlock 0x05 inst 0x00 telemetry decoders.
 // Grounded in live bus captures from the vehicle (observe-only, zero bus writes):
 //   05/00 fkt 0xCD0 (len=2, 10 Hz) : Engine RPM = uint16_be / 4 (0.25 rpm/LSB; idle ~708 RPM -> 0x0B10)
-//   05/00 fkt 0xC7B (len=2, 10 Hz) : Sport Displays (byte0 = Torque, byte1 = Power; default 5 Nm/LSB & 1 kW/LSB)
+//   05/00 fkt 0xC7B (len=2, 10 Hz) : Sport Displays (byte0 = Torque, byte1 = Power; default 8 Nm/LSB & 2 kW/LSB)
 //   05/00 fkt 0xCB8 (len=2)        : Coolant & Oil temp (raw - 48 C; 0xFF = invalid; matches engine_temps.hpp)
 //   05/00 fkt 0x228 (len=1)        : ZF8 Gear (1=N, 2=R, 3=P, 4..11=forward gears)
 //   05/00 fkt 0x622/623/624 (len=2): Native 3-axis accelerometer/IMU centred at 0x8000 (10-20 Hz)
@@ -35,13 +35,13 @@ enum {
 };
 
 struct F30ScaleConfig {
-    int32_t torqueNmTenthsPerLsb; // default 50 (5.0 Nm per LSB in fkt 0xC7B byte 0)
-    int32_t powerKwTenthsPerLsb;  // default 10 (1.0 kW per LSB in fkt 0xC7B byte 1)
+    int32_t torqueNmTenthsPerLsb; // default 80 (8.0 Nm per LSB in fkt 0xC7B byte 0; calibrated on F30 Stage 1)
+    int32_t powerKwTenthsPerLsb;  // default 20 (2.0 kW per LSB in fkt 0xC7B byte 1; b1~=92 -> 184 kW = 250 cv)
     int32_t accelMilliGPerLsb;    // default 1  (1 mG per LSB offset from 0x8000 in 0x622..0x624)
 
     F30ScaleConfig()
-        : torqueNmTenthsPerLsb(50),
-          powerKwTenthsPerLsb(10),
+        : torqueNmTenthsPerLsb(80),
+          powerKwTenthsPerLsb(20),
           accelMilliGPerLsb(1) {}
 };
 

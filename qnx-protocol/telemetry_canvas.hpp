@@ -117,9 +117,19 @@ struct TelemetryPeakTracker {
     int peakCoolantC;
     bool hasPeakCoolant;
 
+    int dispBoostMbar;
+    bool hasDispBoost;
+    int tripPeakPowerCv;
+    int tripPeakTorqueNm;
+    int tripPeakRpm;
+    int tripPeakSpeedKmh;
+    int tripPeakBoostMbar;
+    int tripMinBoostMbar;
+    bool hasTripPeakBoost;
+
     TelemetryPeakTracker()
-        : maxPowerCv(184),
-          maxTorqueNm(270),
+        : maxPowerCv(260),
+          maxTorqueNm(400),
           maxRpm(7000),
           peakPowerCv(0),
           peakPowerAtMs(0),
@@ -137,9 +147,20 @@ struct TelemetryPeakTracker {
           peakOilC(0),
           hasPeakOil(false),
           peakCoolantC(0),
-          hasPeakCoolant(false) {}
+          hasPeakCoolant(false),
+          dispBoostMbar(0),
+          hasDispBoost(false),
+          tripPeakPowerCv(0),
+          tripPeakTorqueNm(0),
+          tripPeakRpm(0),
+          tripPeakSpeedKmh(0),
+          tripPeakBoostMbar(-2000),
+          tripMinBoostMbar(2000),
+          hasTripPeakBoost(false) {}
 
     void reset() {
+        maxPowerCv = 260;
+        maxTorqueNm = 400;
         peakPowerCv = 0;
         peakPowerAtMs = 0;
         peakTorqueNm = 0;
@@ -157,6 +178,15 @@ struct TelemetryPeakTracker {
         hasPeakOil = false;
         peakCoolantC = 0;
         hasPeakCoolant = false;
+        dispBoostMbar = 0;
+        hasDispBoost = false;
+        tripPeakPowerCv = 0;
+        tripPeakTorqueNm = 0;
+        tripPeakRpm = 0;
+        tripPeakSpeedKmh = 0;
+        tripPeakBoostMbar = -2000;
+        tripMinBoostMbar = 2000;
+        hasTripPeakBoost = false;
     }
 
     static void updateSmoothValue(int raw, int maxVal, uint32_t nowMs, uint32_t dtMs,
@@ -196,6 +226,45 @@ struct TelemetryPeakTracker {
         const int nm = (p.flags & nbt::car::kTelFlagTorqueValid) != 0 && p.torqueNmTenths > 0
             ? (int)((p.torqueNmTenths + 5) / 10) : 0;
         const int rpm = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
+        const int spd = (p.flags & nbt::car::kTelFlagSpeedValid) != 0 ? (int)(p.speedKmhTenths / 10u) : 0;
+
+        // Auto-expand max scale in multiples of 20 if tuned Stage 1+ exceeds nominal bounds
+        if (cv > maxPowerCv) maxPowerCv = ((cv + 19) / 20) * 20;
+        if (nm > maxTorqueNm) maxTorqueNm = ((nm + 19) / 20) * 20;
+
+        // Permanent trip peaks (never decay during trip)
+        if (cv > tripPeakPowerCv) tripPeakPowerCv = cv;
+        if (nm > tripPeakTorqueNm) tripPeakTorqueNm = nm;
+        if (rpm > tripPeakRpm) tripPeakRpm = rpm;
+        if (spd > tripPeakSpeedKmh) tripPeakSpeedKmh = spd;
+
+        // Smooth 20 Hz exponential easing for boost (tau ~140 ms) + trip peak boost
+        if ((p.flags & nbt::car::kTelFlagBoostValid) != 0 &&
+            p.boostMbar != (int16_t)nbt::car::kTelemetryBoostNone) {
+            const int target = (int)p.boostMbar;
+            if (!hasDispBoost) {
+                dispBoostMbar = target;
+                hasDispBoost = true;
+            } else {
+                const int diff = target - dispBoostMbar;
+                if (diff != 0) {
+                    int step = (diff * (int)dtMs) / 140;
+                    if (step == 0) step = (diff > 0) ? 1 : -1;
+                    dispBoostMbar += step;
+                    if ((diff > 0 && dispBoostMbar > target) || (diff < 0 && dispBoostMbar < target)) {
+                        dispBoostMbar = target;
+                    }
+                }
+            }
+            if (!hasTripPeakBoost) {
+                tripPeakBoostMbar = target;
+                tripMinBoostMbar = target;
+                hasTripPeakBoost = true;
+            } else {
+                if (target > tripPeakBoostMbar) tripPeakBoostMbar = target;
+                if (target < tripMinBoostMbar) tripMinBoostMbar = target;
+            }
+        }
 
         // Display lift-off hold (1.8 s) + smooth glide downward
         updateSmoothValue(cv, maxPowerCv, nowMs, dtMs, dispPowerCv, powerDropping, powerDropAtMs);
@@ -279,8 +348,8 @@ inline void telemetryRenderOrder(char* out, size_t size, const char* baseOrder,
 void telemetryClear(TelemetryCanvas& cv);
 
 // Paints the requested display mode on cv (clears everything outside the active region to transparent).
-// aaActive=true keeps the left 72 px AA rail transparent in kTelemetryFullCockpit.
-// page: 0=Performance, 1=Chassi & Motor, 2=Diagnostico N20.
+// aaActive=true keeps the left 128 px AA dock transparent in kTelemetryFullCockpit.
+// page: 0=Performance, 1=Chassi & Motor, 2=Diagnostico & Picos.
 // phasePreview: 0=auto, 1=warmup, 2=cooldown, 3=ready_off.
 void telemetryPaint(TelemetryCanvas& cv,
                     const nbt::car::NbtTelemetryPacket& pkt,
@@ -289,7 +358,10 @@ void telemetryPaint(TelemetryCanvas& cv,
                     bool aaActive,
                     uint8_t page = 0,
                     uint8_t phasePreview = 0,
-                    bool readyOff = false);
+                    bool readyOff = false,
+                    const nbt::car::TelemetryExtras* extras = NULL,
+                    const char* toastText = NULL,
+                    uint8_t toastSeverity = 0);
 
 } // namespace nbt
 

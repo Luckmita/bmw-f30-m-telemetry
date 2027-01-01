@@ -21,13 +21,20 @@ int main() {
     assert(col.feedMost(0x05, 0x00, kF30FktEngineRpm, rpmRev, 2));
     assert(col.packet().rpm == 2211);
 
-    // 3. Real Sport Displays peak frame during rev 3: 05/00 fkt=C7B -> 0e 10 (14*5=70 Nm, 16*1=16 kW -> 22 cv)
+    // 3. Real Sport Displays peak frame during rev 3: 05/00 fkt=C7B -> 0e 10 (14*8=112 Nm, 16*2=32 kW -> 44 cv)
     const uint8_t sportRev[2] = { 0x0E, 0x10 };
     assert(col.feedMost(0x05, 0x00, kF30FktSportDisplay, sportRev, 2));
-    assert(col.packet().torqueNmTenths == 700);
-    assert(col.packet().powerKwTenths == 160);
-    assert(kwTenthsToCv(col.packet().powerKwTenths) == 22);
+    assert(col.packet().torqueNmTenths == 1120);
+    assert(col.packet().powerKwTenths == 320);
+    assert(kwTenthsToCv(col.packet().powerKwTenths) == 44);
     assert((col.packet().flags & (kTelFlagTorqueValid | kTelFlagPowerValid)) == (kTelFlagTorqueValid | kTelFlagPowerValid));
+
+    // 3b. Stage 1 WOT assertion (180 km/h): { 0x2E, 0x5C } -> 46*8=368 Nm, 92*2=184 kW -> 250 cv
+    const uint8_t sportWot[2] = { 0x2E, 0x5C };
+    assert(col.feedMost(0x05, 0x00, kF30FktSportDisplay, sportWot, 2));
+    assert(col.packet().torqueNmTenths == 3680);
+    assert(col.packet().powerKwTenths == 1840);
+    assert(kwTenthsToCv(col.packet().powerKwTenths) == 250);
 
     // 4. Real engine temps frame: 05/00 fkt=CB8 -> 8d 87 (93 C coolant, 87 C oil)
     const uint8_t temps[2] = { 0x8D, 0x87 };

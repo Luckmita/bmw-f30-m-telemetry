@@ -43,6 +43,18 @@ int main() {
     assert(parseDmeMode01Response(mOut, sizeof(mOut), r) && r.hasOutside && r.outsideTenthsC == 240);
     assert(parseDmeMode01Response(mEth, sizeof(mEth), r) && r.hasEthanol && r.ethanolPct == 33);
 
+    // 3. Extended Mode 0x01 PIDs: MAF (0x10), Wideband Lambda (0x34), Timing Advance (0x0E), MIL/DTC (0x01)
+    const uint8_t mMaf[]    = { 0x41, 0x10, 0x09, 0xC4 }; // 2500 -> 25.00 g/s -> 250 tenths
+    const uint8_t mLambda[] = { 0x41, 0x34, 0x80, 0x00 }; // 32768 -> 1.000 lambda
+    const uint8_t mTime[]   = { 0x41, 0x0E, 0x98 };       // 152 - 128 = +24 half-deg = +12.0 deg
+    const uint8_t mDtc0[]   = { 0x41, 0x01, 0x00 };       // MIL off, 0 DTCs
+    const uint8_t mDtc2[]   = { 0x41, 0x01, 0x82 };       // MIL on, 2 DTCs
+    assert(parseDmeMode01Response(mMaf, sizeof(mMaf), r) && r.hasMaf && r.mafTenthsGs == 250);
+    assert(parseDmeMode01Response(mLambda, sizeof(mLambda), r) && r.hasLambda && r.lambdaMilli == 1000);
+    assert(parseDmeMode01Response(mTime, sizeof(mTime), r) && r.hasTiming && r.timingHalfDeg == 24);
+    assert(parseDmeMode01Response(mDtc0, sizeof(mDtc0), r) && r.hasDtc && !r.milOn && r.dtcCount == 0);
+    assert(parseDmeMode01Response(mDtc2, sizeof(mDtc2), r) && r.hasDtc && r.milOn && r.dtcCount == 2);
+
     // Negative response ignored
     const uint8_t nrc[] = { 0x7F, 0x01, 0x31 };
     assert(!parseDmeMode01Response(nrc, sizeof(nrc), r));

@@ -139,6 +139,29 @@ struct NbtTelemetryCmd {
 };
 #pragma pack(pop)
 
+// Extra local-only DME/OBD telemetry fields kept outside the 68-byte v3 wire packet
+// so Android wire compatibility remains intact while QNX Surface 1285 renders rich diagnostics.
+struct TelemetryExtras {
+    uint8_t  ethanolPct;
+    bool     hasEthanol;
+    uint16_t mafTenthsGs;   // OBD 0x10: g/s * 10
+    bool     hasMaf;
+    uint16_t lambdaMilli;   // OBD 0x34: equivalence ratio * 1000 (1000 = 1.000)
+    bool     hasLambda;
+    int16_t  timingHalfDeg; // OBD 0x0E: degrees * 2 (signed, e.g. +24 = +12.0 deg)
+    bool     hasTiming;
+    uint8_t  dtcCount;      // OBD 0x01: byte0 & 0x7F
+    bool     milOn;         // OBD 0x01: (byte0 & 0x80) != 0
+    bool     hasDtc;
+
+    TelemetryExtras()
+        : ethanolPct(0), hasEthanol(false),
+          mafTenthsGs(0), hasMaf(false),
+          lambdaMilli(0), hasLambda(false),
+          timingHalfDeg(0), hasTiming(false),
+          dtcCount(0), milOn(false), hasDtc(false) {}
+};
+
 // Safe ARMv7 serialization helpers (avoid unaligned dereferences on raw socket buffers).
 inline void encodeTelemetryPacket(const NbtTelemetryPacket& p, uint8_t out[kTelemetryPacketBytes]) {
     memcpy(out, &p, kTelemetryPacketBytes);

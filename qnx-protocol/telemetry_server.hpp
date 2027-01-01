@@ -58,9 +58,15 @@ public:
           remoteCockpitFocus_(false),
           cooldownCompletedInPark_(false),
           activePage_(0),
-          phasePreview_(0) {
+          phasePreview_(0),
+          toastUntilMs_(0),
+          toastSeverity_(0),
+          lastHealthToastMs_(0),
+          engineWasRunning_(false),
+          coolDecayTicks_(0) {
         pthread_mutex_init(&lock_, NULL);
         memset(&peerAddr_, 0, sizeof(peerAddr_));
+        toastText_[0] = 0;
     }
 
     ~TelemetryServer() {
@@ -99,6 +105,28 @@ public:
     // Starts non-blocking UDP server on port 52780 (or NBT_TELEMETRY_PORT).
     bool start() {
         if (running_) return true;
+        // Optional runtime overrides for C7B Sport Displays scaling (tenths of Nm / kW per LSB)
+        {
+            F30ScaleConfig cfg;
+            bool changed = false;
+            const char* envNm = getenv("NBT_TEL_SCALE_NM10");
+            if (envNm && *envNm) {
+                int v = atoi(envNm);
+                if (v >= 1 && v <= 200) { cfg.torqueNmTenthsPerLsb = v; changed = true; }
+            }
+            const char* envKw = getenv("NBT_TEL_SCALE_KW10");
+            if (envKw && *envKw) {
+                int v = atoi(envKw);
+                if (v >= 1 && v <= 200) { cfg.powerKwTenthsPerLsb = v; changed = true; }
+            }
+            if (changed) {
+                pthread_mutex_lock(&lock_);
+                collector_.setScale(cfg);
+                pthread_mutex_unlock(&lock_);
+                printf("[Telemetry] C7B scale override: torque=%d Nm10/LSB, power=%d kW10/LSB\n",
+                       (int)cfg.torqueNmTenthsPerLsb, (int)cfg.powerKwTenthsPerLsb);
+            }
+        }
         int port = kTelemetryUdpPort;
         const char* envPort = getenv("NBT_TELEMETRY_PORT");
         if (envPort && *envPort) {
@@ -179,13 +207,86 @@ public:
             p.flags |= kTelFlagOutsideValid;
         }
         if (r.hasEthanol) {
+            extras_.ethanolPct = r.ethanolPct;
+            extras_.hasEthanol = true;
             p.fuelType = (r.ethanolPct >= 65)
                 ? (uint8_t)kFuelEthanol
                 : ((r.ethanolPct <= 35) ? (uint8_t)kFuelGasoline : (uint8_t)kFuelFlexAuto);
         }
+        if (r.hasMaf) {
+            extras_.mafTenthsGs = r.mafTenthsGs;
+            extras_.hasMaf = true;
+        }
+        if (r.hasLambda) {
+            extras_.lambdaMilli = r.lambdaMilli;
+            extras_.hasLambda = true;
+        }
+        if (r.hasTiming) {
+            extras_.timingHalfDeg = r.timingHalfDeg;
+            extras_.hasTiming = true;
+        }
+        if (r.hasDtc) {
+            extras_.dtcCount = r.dtcCount;
+            extras_.milOn = r.milOn;
+            extras_.hasDtc = true;
+        }
         // Confirmed on this BMW 320i F30: no RDC (0x20); uses DSC (0x29) indirect RPA monitor.
         p.flags |= kTelFlagRpaValid;
         pthread_mutex_unlock(&lock_);
+    }
+
+    // Thread-safe snapshot of local-only DME extras (Ethanol %, MAF, Lambda, Timing, MIL/DTC).
+    TelemetryExtras extrasSnapshot() {
+        pthread_mutex_lock(&lock_);
+        TelemetryExtras copy = extras_;
+        pthread_mutex_unlock(&lock_);
+        return copy;
+    }
+
+    // Floating toast notification (severity: 0=info/blue, 1=ok/green, 2=warn/amber, 3=alert/red).
+    void setToast(const char* text, uint32_t durationMs, uint8_t severity = 0) {
+        if (!text || !text[0]) return;
+        const uint32_t now = nowMs();
+        pthread_mutex_lock(&lock_);
+        snprintf(toastText_, sizeof(toastText_), "%s", text);
+        toastUntilMs_ = now + durationMs;
+        toastSeverity_ = severity;
+        pthread_mutex_unlock(&lock_);
+    }
+
+    void setModeToast(uint8_t mode) {
+        switch (mode) {
+            case kTelemetryOff:         setToast("M TELEMETRY: DESLIGADO", 2200u, 0); break;
+            case kTelemetrySplitScreen: setToast("MODO: AA SPLIT",         2200u, 0); break;
+            case kTelemetryHudPill:     setToast("MODO: HUD PILULA",       2200u, 0); break;
+            case kTelemetryFullCockpit: setToast("MODO: FULL COCKPIT",     2200u, 0); break;
+            case kTelemetryIdriveSplit: setToast("MODO: IDRIVE SPLIT",     2200u, 0); break;
+            default: break;
+        }
+    }
+
+    bool getActiveToast(char* outText, size_t cap, uint8_t& outSeverity) {
+        if (!outText || cap == 0) return false;
+        const uint32_t now = nowMs();
+        pthread_mutex_lock(&lock_);
+        const bool active = (toastText_[0] != 0 && (int32_t)(toastUntilMs_ - now) > 0);
+        if (active) {
+            snprintf(outText, cap, "%s", toastText_);
+            outSeverity = toastSeverity_;
+        } else {
+            outText[0] = 0;
+            outSeverity = 0;
+        }
+        pthread_mutex_unlock(&lock_);
+        return active;
+    }
+
+    bool hasActiveToast() {
+        const uint32_t now = nowMs();
+        pthread_mutex_lock(&lock_);
+        const bool active = (toastText_[0] != 0 && (int32_t)(toastUntilMs_ - now) > 0);
+        pthread_mutex_unlock(&lock_);
+        return active;
     }
 
     // Called from main.cpp when outside temperature or engine temps arrive via EngineTempsObserver.
@@ -397,37 +498,136 @@ private:
         }
     }
 
-    // Updates N20 turbo cooldown estimate & 1 Hz RAM circular log.
+    // Updates N20 turbo cooldown estimate, warm-start banner, smart health alerts & 1 Hz RAM circular log.
     void stepOneSecond() {
+        const uint32_t now = nowMs();
+        char pendingToast[64];
+        pendingToast[0] = 0;
+        uint32_t pendingDurMs = 0;
+        uint8_t pendingSev = 0;
+
         pthread_mutex_lock(&lock_);
         NbtTelemetryPacket& p = collector_.mutablePacket();
-        const bool rpmHigh = ((p.flags & kTelFlagRpmValid) != 0 && p.rpm >= 3800u);
-        const bool oilHot  = ((p.flags & kTelFlagOilValid) != 0 && p.oilTempTenthsC >= 1050);
+        const bool boostHot = ((p.flags & kTelFlagBoostValid) != 0 && p.boostMbar >= 450);
+        const bool rpmHigh  = ((p.flags & kTelFlagRpmValid) != 0 && p.rpm >= 3000u);
+        const bool oilValid = ((p.flags & kTelFlagOilValid) != 0 &&
+                               p.oilTempTenthsC != (int16_t)kTelemetryTempNone);
+        const bool oilWarm  = (oilValid && p.oilTempTenthsC >= 980);
+        const bool coolValid = ((p.flags & kTelFlagCoolantValid) != 0 &&
+                                p.coolantTempTenthsC != (int16_t)kTelemetryTempNone);
         const bool inPark  = ((p.flags & kTelFlagGearValid) != 0 && p.gearCode == 3u);
         const bool engineRunning = ((p.flags & kTelFlagRpmValid) != 0 && p.rpm >= 400u);
 
-        if (rpmHigh || oilHot) {
-            if (hardPullHeatScore_ < 180) hardPullHeatScore_ += (rpmHigh ? 4 : 1);
+        // Warm-start / cold-start brief toast on engine transition 0 -> running
+        if (!engineWasRunning_ && engineRunning && oilValid) {
+            if (p.oilTempTenthsC >= 750) {
+                snprintf(pendingToast, sizeof(pendingToast), "MOTOR AQUECIDO - LIBERADO");
+                pendingDurMs = 4000u;
+                pendingSev = 1;
+            } else {
+                snprintf(pendingToast, sizeof(pendingToast), "MOTOR FRIO - AQUECA ATE 75*C");
+                pendingDurMs = 4500u;
+                pendingSev = 0;
+            }
+        }
+        engineWasRunning_ = engineRunning;
+
+        if (boostHot || rpmHigh) {
+            int add = boostHot ? 6 : 3;
+            hardPullHeatScore_ += add;
+            if (hardPullHeatScore_ > 180) hardPullHeatScore_ = 180;
+            coolDecayTicks_ = 0;
+        } else if (oilWarm && !inPark) {
+            ++coolDecayTicks_;
+            if (coolDecayTicks_ >= 3) {
+                coolDecayTicks_ = 0;
+                if (hardPullHeatScore_ < 90) hardPullHeatScore_ += 1;
+            }
         } else if (hardPullHeatScore_ > 0 && !inPark) {
-            hardPullHeatScore_ -= 1;
+            ++coolDecayTicks_;
+            if (coolDecayTicks_ >= 6) {
+                coolDecayTicks_ = 0;
+                hardPullHeatScore_ -= 1;
+            }
         }
 
         if (inPark && engineRunning) {
             if (!wasPark_) {
-                // Entering Park: convert accumulated thermal load to 0..90s recommended cooldown.
-                int sec = hardPullHeatScore_ / 2;
-                if (sec > 90) sec = 90;
-                cooldownRemainingSec_ = (sec >= 15) ? sec : 0;
-                cooldownCompletedInPark_ = false;
+                if (hardPullHeatScore_ >= 20) {
+                    int sec = hardPullHeatScore_ / 2;
+                    if (sec < 30) sec = 30;
+                    if (sec > 90) sec = 90;
+                    cooldownRemainingSec_ = sec;
+                    cooldownCompletedInPark_ = false;
+                    snprintf(pendingToast, sizeof(pendingToast), "COOL-DOWN TURBINA ATIVO");
+                    pendingDurMs = 3500u;
+                    pendingSev = 2;
+                } else {
+                    cooldownRemainingSec_ = 0;
+                    cooldownCompletedInPark_ = false;
+                }
             } else if (cooldownRemainingSec_ > 0) {
                 --cooldownRemainingSec_;
-                if (cooldownRemainingSec_ == 0) cooldownCompletedInPark_ = true;
+                if (cooldownRemainingSec_ == 0) {
+                    cooldownCompletedInPark_ = true;
+                    snprintf(pendingToast, sizeof(pendingToast), "OK PARA DESLIGAR O MOTOR");
+                    pendingDurMs = 5000u;
+                    pendingSev = 1;
+                }
             }
         } else {
             cooldownRemainingSec_ = 0;
             cooldownCompletedInPark_ = false;
         }
         p.turboCooldownSec = (uint8_t)(cooldownRemainingSec_ > 255 ? 255 : cooldownRemainingSec_);
+
+        // Smart health alerts (rate-limited every 20 s, only when no higher-priority toast is active)
+        const bool toastBusy = (toastText_[0] != 0 && (int32_t)(toastUntilMs_ - now) > 0);
+        if (pendingToast[0] == 0 && (!toastBusy || toastSeverity_ < 2) &&
+            (lastHealthToastMs_ == 0u || (uint32_t)(now - lastHealthToastMs_) >= 20000u)) {
+            if (extras_.hasDtc && (extras_.dtcCount > 0u || extras_.milOn)) {
+                snprintf(pendingToast, sizeof(pendingToast), "ALERTA DME: %u DTC(S) ATIVO(S)!",
+                         (unsigned)extras_.dtcCount);
+                pendingDurMs = 4500u;
+                pendingSev = 3;
+                lastHealthToastMs_ = now;
+            } else if (extras_.hasLambda && (p.flags & kTelFlagBoostValid) != 0 &&
+                       p.boostMbar >= 500 && extras_.lambdaMilli > 1050u) {
+                snprintf(pendingToast, sizeof(pendingToast), "MISTURA POBRE SOB BOOST (L %u.%02u)!",
+                         (unsigned)(extras_.lambdaMilli / 1000u),
+                         (unsigned)((extras_.lambdaMilli % 1000u) / 10u));
+                pendingDurMs = 4500u;
+                pendingSev = 3;
+                lastHealthToastMs_ = now;
+            } else if (oilValid && p.oilTempTenthsC >= 1220) {
+                snprintf(pendingToast, sizeof(pendingToast), "OLEO QUENTE: %d*C - REDUZA CARGA",
+                         (int)(p.oilTempTenthsC / 10));
+                pendingDurMs = 4500u;
+                pendingSev = 3;
+                lastHealthToastMs_ = now;
+            } else if (coolValid && p.coolantTempTenthsC >= 1140) {
+                snprintf(pendingToast, sizeof(pendingToast), "AGUA QUENTE: %d*C - VERIFICAR",
+                         (int)(p.coolantTempTenthsC / 10));
+                pendingDurMs = 4500u;
+                pendingSev = 3;
+                lastHealthToastMs_ = now;
+            } else if (engineRunning && (p.flags & kTelFlagVoltageValid) != 0 &&
+                       p.batteryMv > 0u && p.batteryMv < 11800u) {
+                snprintf(pendingToast, sizeof(pendingToast), "BATERIA/ALT BAIXO: %u.%uV",
+                         (unsigned)(p.batteryMv / 1000u),
+                         (unsigned)((p.batteryMv % 1000u) / 100u));
+                pendingDurMs = 4500u;
+                pendingSev = 2;
+                lastHealthToastMs_ = now;
+            }
+        }
+
+        if (pendingToast[0] != 0) {
+            snprintf(toastText_, sizeof(toastText_), "%s", pendingToast);
+            toastUntilMs_ = now + pendingDurMs;
+            toastSeverity_ = pendingSev;
+        }
+
         const bool flushNow = (inPark && !wasPark_ && ramRows_ > 10);
         wasPark_ = inPark;
         NbtTelemetryPacket snap = p;
@@ -532,6 +732,13 @@ private:
     bool cooldownCompletedInPark_;
     uint8_t activePage_;
     uint8_t phasePreview_;
+    TelemetryExtras extras_;
+    char toastText_[64];
+    uint32_t toastUntilMs_;
+    uint8_t toastSeverity_;
+    uint32_t lastHealthToastMs_;
+    bool engineWasRunning_;
+    int coolDecayTicks_;
 };
 
 } // namespace car
