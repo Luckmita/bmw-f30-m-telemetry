@@ -254,6 +254,7 @@ int main(int argc, char** argv) {
         demo.powerKwTenths = 1375; // 187 cv
         demo.torqueNmTenths = 3390; // 339 Nm
         demo.boostMbar = 960;
+        demo.oilPressureKpa = 390; // 3.9 bar
         demo.oilTempTenthsC = 980;
         demo.coolantTempTenthsC = 910;
         demo.outsideTempTenthsC = 240;
@@ -265,9 +266,9 @@ int main(int argc, char** argv) {
         demo.gLonMilli = 260;
         demo.flags = (uint32_t)(kTelFlagRpmValid | kTelFlagGearValid | kTelFlagSpeedValid |
                                 kTelFlagPowerValid | kTelFlagTorqueValid | kTelFlagBoostValid |
-                                kTelFlagOilValid | kTelFlagCoolantValid | kTelFlagOutsideValid |
-                                kTelFlagRailPressValid | kTelFlagFuelValid | kTelFlagVoltageValid |
-                                kTelFlagGForceValid | kTelFlagRpaValid);
+                                kTelFlagOilPressValid | kTelFlagOilValid | kTelFlagCoolantValid |
+                                kTelFlagOutsideValid | kTelFlagRailPressValid | kTelFlagFuelValid |
+                                kTelFlagVoltageValid | kTelFlagGForceValid | kTelFlagRpaValid);
 
         TelemetryExtras dex;
         dex.hasEthanol = true; dex.ethanolPct = 25;
@@ -308,13 +309,14 @@ int main(int argc, char** argv) {
         telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetrySplitScreen, true, 0, 0, false, &dex, "MODO: AA SPLIT", 0);
         snprintf(p, sizeof(p), "%s/aa_split_toast.ppm", argv[2]); savePpm(p, buf, kW, kH);
 
-        // McLaren Senna Shift-Light + SHIFT! badge + Hero Gear Box + Boost Red at 6350 RPM
+        // Crimson shift-glow + SHIFT! badge + typographic Hero Gear + Boost Red at 6350 RPM
         NbtTelemetryPacket sh = demo;
         sh.rpm = 6350;
         sh.speedKmhTenths = 1800;
         sh.powerKwTenths = 1824;
         sh.torqueNmTenths = 3680;
         sh.boostMbar = 1450;
+        sh.oilPressureKpa = 460; // 4.6 bar
         TelemetryPeakTracker speaks = dpeaks;
         speaks.dispPowerCv = 248;
         speaks.dispTorqueNm = 368;
