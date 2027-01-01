@@ -60,47 +60,56 @@ class MSportCardRenderer(private val sizePx: Int = 512) {
     }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT_PRIMARY
-        textSize = 72f
+        textSize = 44f
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
     }
     private val unitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT_LABEL
-        textSize = 24f
+        textSize = 20f
         typeface = Typeface.DEFAULT
     }
     private val mutedPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT_MUTED
-        textSize = 19f
+        textSize = 15f
     }
 
     fun render(state: TelemetryState): Bitmap {
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
-        c.drawColor(COLOR_PANEL)
+        // Base escura limpa para toda a area (inclusive sob os controles nativos do Coolwalk em y=308..512)
+        c.drawColor(COLOR_CARBON_BG)
 
-        // Faixa M Tricolore superior
-        val stripeH = 10f
+        // Zona segura verificada no Coolwalk (evita badge superior, corte lateral e botoes inferiores):
+        //   x = 84..428 (344 px), y = 64..304 (240 px)
+        val safeL = 84f
+        val safeR = sizePx - 84f
+
+        // Painel principal dentro da zona segura
+        bgPaint.shader = null
+        bgPaint.color = COLOR_PANEL
+        c.drawRect(0f, 0f, sizePx.toFloat(), 308f, bgPaint)
+
+        // Faixa M Tricolore dentro da largura segura (y = 66..72)
+        val stripeH = 6f
+        val safeW = safeR - safeL
         barPaint.shader = null
         barPaint.color = COLOR_M_LIGHT_BLUE
-        c.drawRect(0f, 0f, sizePx / 3f, stripeH, barPaint)
+        c.drawRect(safeL, 66f, safeL + safeW / 3f, 66f + stripeH, barPaint)
         barPaint.color = COLOR_M_DARK_BLUE
-        c.drawRect(sizePx / 3f, 0f, (sizePx * 2f) / 3f, stripeH, barPaint)
+        c.drawRect(safeL + safeW / 3f, 66f, safeL + (safeW * 2f) / 3f, 66f + stripeH, barPaint)
         barPaint.color = COLOR_M_RED
-        c.drawRect((sizePx * 2f) / 3f, 0f, sizePx.toFloat(), stripeH, barPaint)
+        c.drawRect(safeL + (safeW * 2f) / 3f, 66f, safeR, 66f + stripeH, barPaint)
 
-        // Linha 1: Logo ///M TELEMETRY completo (+40%) + F30 · N20
-        drawMLogoStripes(c, startX = 28f, topY = 26f, stripeW = 10f, stripeH = 38f, gap = 5f, skew = 9f)
-        c.drawText("M TELEMETRY", 86f, 56f, titlePaint)
-        c.drawText("F30 · N20", sizePx - 28f, 52f, subtitlePaint)
+        // Card de Modo de Conducao (y = 80..118)
+        drawDriveModeBar(c, state.drivingMode, left = safeL, top = 80f, right = safeR, bottom = 118f)
 
-        // Linha 2: Card de Modo de Conducao ABAIXO do logo (y = 82..126)
-        drawDriveModeBar(c, state.drivingMode, left = 28f, top = 82f, right = sizePx - 28f, bottom = 126f)
-
-        // Linha 3: Bloco Potencia (topY = 140)
+        // Bloco Potencia (y = 128..208)
         val pPeakFrac = (state.peakPowerCv.toFloat() / state.profile.maxPowerCv.coerceAtLeast(1)).coerceIn(0f, 1f)
         drawGaugeRow(
             c = c,
-            topY = 140f,
+            leftX = safeL,
+            rightX = safeR,
+            topY = 128f,
             label = "POTÊNCIA",
             value = state.powerCv.toString(),
             unit = "cv",
@@ -109,11 +118,13 @@ class MSportCardRenderer(private val sizePx: Int = 512) {
             peakFraction = pPeakFrac
         )
 
-        // Linha 4: Bloco Torque (topY = 282)
+        // Bloco Torque (y = 216..296)
         val tPeakFrac = (state.peakTorqueNm.toFloat() / state.profile.maxTorqueNm.coerceAtLeast(1)).coerceIn(0f, 1f)
         drawGaugeRow(
             c = c,
-            topY = 282f,
+            leftX = safeL,
+            rightX = safeR,
+            topY = 216f,
             label = "TORQUE",
             value = state.torqueNm.toString(),
             unit = "Nm",
@@ -122,8 +133,10 @@ class MSportCardRenderer(private val sizePx: Int = 512) {
             peakFraction = tPeakFrac
         )
 
-        // Linha 5: Rodape em 2 celulas Carbon (y = 432..488)
-        drawFooterCells(c, state, left = 28f, top = 432f, right = sizePx - 28f, bottom = 488f)
+        // Divisor 1px separando a area grafica da area escura onde o Coolwalk desenha texto/botoes
+        barPaint.shader = null
+        barPaint.color = COLOR_BORDER
+        c.drawRect(0f, 308f, sizePx.toFloat(), 309f, barPaint)
 
         return bmp
     }
@@ -267,6 +280,8 @@ class MSportCardRenderer(private val sizePx: Int = 512) {
 
     private fun drawGaugeRow(
         c: Canvas,
+        leftX: Float,
+        rightX: Float,
         topY: Float,
         label: String,
         value: String,
@@ -275,24 +290,21 @@ class MSportCardRenderer(private val sizePx: Int = 512) {
         fraction: Float,
         peakFraction: Float
     ) {
-        c.drawText(label, 28f, topY + 20f, mutedPaint)
+        c.drawText(label, leftX, topY + 14f, mutedPaint)
         mutedPaint.textAlign = Paint.Align.RIGHT
-        c.drawText(peakText, sizePx - 28f, topY + 20f, mutedPaint)
+        c.drawText(peakText, rightX, topY + 14f, mutedPaint)
         mutedPaint.textAlign = Paint.Align.LEFT
 
-        c.drawText(value, 28f, topY + 86f, valuePaint)
+        c.drawText(value, leftX, topY + 52f, valuePaint)
         val valW = valuePaint.measureText(value)
-        c.drawText(unit, 28f + valW + 10f, topY + 84f, unitPaint)
+        c.drawText(unit, leftX + valW + 8f, topY + 50f, unitPaint)
 
-        // 24 segmentos individuais inclinados estilo OEM (Print 1):
-        // apagados #252D38 (redline #4A1C22), acesos em Branco Gelo -> M Tricolore com ponta branca #FFFFFF
-        val segCount = 24
+        // 16 segmentos individuais inclinados estilo OEM cabendo com folga nos 344 px da zona segura Coolwalk
+        val segCount = 16
         val gap = 4f
-        val skew = 6f
-        val topYBar = topY + 102f
-        val barH = 22f
-        val leftX = 28f
-        val rightX = sizePx - 28f
+        val skew = 5f
+        val topYBar = topY + 60f
+        val barH = 16f
         val totalW = rightX - leftX - skew
         val segW = (totalW - gap * (segCount - 1)) / segCount
         val activeIdx = (fraction.coerceIn(0f, 1f) * segCount).toInt() - 1

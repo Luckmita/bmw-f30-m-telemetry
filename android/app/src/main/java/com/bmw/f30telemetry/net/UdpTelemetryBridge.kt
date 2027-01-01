@@ -1,7 +1,6 @@
 package com.bmw.f30telemetry.net
 
 import android.net.Network
-import android.os.ParcelFileDescriptor
 import com.bmw.f30telemetry.model.DisplayMode
 import com.bmw.f30telemetry.model.DrivingMode
 import com.bmw.f30telemetry.model.FuelType
@@ -116,15 +115,7 @@ class UdpTelemetryBridge(
 
     private fun bindSocketToWifi(s: DatagramSocket, net: Network?) {
         if (net == null) return
-        try {
-            net.bindSocket(s)
-        } catch (_: Exception) {
-            runCatching {
-                ParcelFileDescriptor.fromDatagramSocket(s).use { pfd ->
-                    net.bindSocket(pfd.fileDescriptor)
-                }
-            }
-        }
+        runCatching { net.bindSocket(s) }
     }
 
     /**
@@ -298,14 +289,15 @@ class UdpTelemetryBridge(
         )
     }
 
-    private fun formatGear(gearCode: Int, mode: DrivingMode): String {
-        val sport = mode == DrivingMode.SPORT || mode == DrivingMode.SPORT_PLUS
+    private fun formatGear(gearCode: Int, @Suppress("UNUSED_PARAMETER") mode: DrivingMode): String {
         return when (gearCode) {
             1 -> "N"
             2 -> "R"
             3 -> "P"
             4 -> "D"
-            in 5..12 -> "${if (sport) "S" else "D"}${gearCode - 4}"
+            in 5..12 -> "D${gearCode - 4}"
+            in 13..20 -> "S${gearCode - 12}"
+            in 21..28 -> "M${gearCode - 20}"
             else -> "--"
         }
     }
@@ -372,18 +364,23 @@ class UdpTelemetryBridge(
 
     private fun sendRaw(payload: ByteArray) {
         if (txExecutor.isShutdown) return
+        val targetPort = this@UdpTelemetryBridge.port
         txExecutor.execute {
             try {
                 val existing = synchronized(socketLock) { rxSocket }
-                val s = existing ?: DatagramSocket(null).apply {
-                    reuseAddress = true
-                    bind(InetSocketAddress(0)) // PRIMEIRO bind() para gerar porta valida (evita "port out of range:-1")!
-                    bindSocketToWifi(this, wifiNetwork)
+                val s = if (existing != null) {
+                    existing
+                } else {
+                    val created = DatagramSocket(null)
+                    created.reuseAddress = true
+                    bindSocketToWifi(created, wifiNetwork)
+                    created.bind(InetSocketAddress(0))
+                    created
                 }
                 val ownsSocket = (existing == null)
                 try {
                     val addr = InetAddress.getByName(headUnitIp)
-                    s.send(DatagramPacket(payload, payload.size, addr, port))
+                    s.send(DatagramPacket(payload, payload.size, addr, targetPort))
                     txPackets++
                     lastError = null
                 } finally {
@@ -398,31 +395,32 @@ class UdpTelemetryBridge(
     fun startListening(stateProvider: () -> TelemetryState, onUpdate: (TelemetryState) -> Unit) {
         if (running) return
         running = true
+        val listenPort = this@UdpTelemetryBridge.port
         Thread({
             val buffer = ByteArray(256)
             while (running) {
                 var localSocket: DatagramSocket? = null
                 try {
-                    localSocket = DatagramSocket(null).apply {
-                        reuseAddress = true
-                        soTimeout = SOCKET_TIMEOUT_MS
-                        bind(InetSocketAddress(port)) // PRIMEIRO bind(port) (evita "port out of range:-1" no Android 14/15)!
-                        bindSocketToWifi(this, wifiNetwork)
-                    }
+                    val s = DatagramSocket(null)
+                    s.reuseAddress = true
+                    s.soTimeout = SOCKET_TIMEOUT_MS
+                    bindSocketToWifi(s, wifiNetwork)
+                    s.bind(InetSocketAddress(listenPort))
+                    localSocket = s
                     synchronized(socketLock) {
                         rxSocket?.close()
-                        rxSocket = localSocket
+                        rxSocket = s
                     }
                     lastError = null
 
-                    // Anuncia presença imediatamente para o QNX aprender o IP DHCP do celular
+                    // Anuncia presenca imediatamente para o QNX aprender o IP DHCP do celular
                     sendPing()
                     var lastPingMs = System.currentTimeMillis()
 
-                    while (running && synchronized(socketLock) { rxSocket === localSocket }) {
+                    while (running && synchronized(socketLock) { rxSocket === s }) {
                         try {
                             val pkt = DatagramPacket(buffer, buffer.size)
-                            localSocket.receive(pkt)
+                            s.receive(pkt)
                             decodePacket(pkt.data, pkt.length, stateProvider())?.let { decoded ->
                                 rxPackets++
                                 onUpdate(decoded)

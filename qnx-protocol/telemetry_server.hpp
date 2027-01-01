@@ -87,6 +87,11 @@ public:
                 ok = false;
             }
         }
+        // E0/00 fkt 0x518 (len=6, big-endian uint16 km in bytes 0..1): real fuel Range (km)
+        if (!most.addRoute(0xE0u, 0x00, 0x518, (int)nbt::most::kOpStatus,
+                           &TelemetryServer::onMostTramp, this)) {
+            ok = false;
+        }
         return ok;
     }
 
@@ -156,13 +161,14 @@ public:
     }
 
     // Called from main.cpp when CDS driving.mode changes.
-    // Verified on BMW 320i F30 (2026-12-31): 2=COMFORT, 3=ECO PRO, 1/4=SPORT, 5=SPORT+, 6=DSC OFF, 7=ECO PRO.
+    // Verified on BMW 320i F30 live log (2027-01-01): 4 -> 3 = SPORT -> COMFORT.
+    //   1/4 = SPORT, 3 = COMFORT, 2/5 = SPORT+, 6 = DSC OFF, 7 = ECO PRO.
     void setDriveMode(int cdsMode) {
         uint8_t mapped = (uint8_t)kDriveModeUnknown;
         switch (cdsMode) {
             case 1: mapped = (uint8_t)kDriveModeSport; break;
-            case 2: mapped = (uint8_t)kDriveModeComfort; break;
-            case 3: mapped = (uint8_t)kDriveModeEcoPro; break;
+            case 2: mapped = (uint8_t)kDriveModeSportPlus; break;
+            case 3: mapped = (uint8_t)kDriveModeComfort; break;
             case 4: mapped = (uint8_t)kDriveModeSport; break;
             case 5: mapped = (uint8_t)kDriveModeSportPlus; break;
             case 6: mapped = (uint8_t)kDriveModeTractionDscOff; break;
@@ -275,7 +281,14 @@ private:
 
     void onMost(const nbt::most::View& m) {
         pthread_mutex_lock(&lock_);
-        if (m.fkt == 0x621u && m.len >= 2) {
+        if (m.fblock == 0xE0u && m.inst == 0x00u && m.fkt == 0x518u && m.len >= 2) {
+            const uint16_t km = (uint16_t)(((uint16_t)m.data[0] << 8) | m.data[1]);
+            if (km != 0xFFFFu && km <= 2000u) {
+                NbtTelemetryPacket& p = collector_.mutablePacket();
+                p.rangeKm = km;
+                p.flags |= kTelFlagFuelValid;
+            }
+        } else if (m.fkt == 0x621u && m.len >= 2) {
             const uint16_t raw = (uint16_t)(((uint16_t)m.data[0] << 8) | m.data[1]);
             if (raw != 0xFFFFu) {
                 // 1/64 km/h -> km/h * 10 = raw * 10 / 64

@@ -29,6 +29,8 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
 
     companion object {
         private const val ROOT_ID = "bmw_m_telemetry_root"
+        private const val TAB_COCKPIT = "bmw_m_tab_cockpit"
+        private const val TAB_MODES = "bmw_m_tab_modes"
         private const val ITEM_LIVE_CARD = "bmw_m_live_card"
         private const val ITEM_PAGE_1 = "bmw_m_page_1"
         private const val ITEM_PAGE_2 = "bmw_m_page_2"
@@ -37,6 +39,10 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
         private const val ITEM_MODE_PILL = "bmw_m_mode_pill"
         private const val ITEM_MODE_FULL = "bmw_m_mode_full"
         private const val ITEM_MODE_OFF = "bmw_m_mode_off"
+        private const val CONTENT_STYLE_SUPPORTED = "android.media.browse.CONTENT_STYLE_SUPPORTED"
+        private const val CONTENT_STYLE_BROWSABLE_HINT = "android.media.browse.CONTENT_STYLE_BROWSABLE_HINT"
+        private const val CONTENT_STYLE_PLAYABLE_HINT = "android.media.browse.CONTENT_STYLE_PLAYABLE_HINT"
+        private const val CONTENT_STYLE_LIST_ITEM_HINT_VALUE = 1
         private const val ART_REFRESH_MS = 350L
     }
 
@@ -93,6 +99,11 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
                     curPage = (curPage + 2) % 3
                     TelemetryRepository.setCockpitPage(curPage, 0)
                 }
+
+                override fun onPlayFromSearch(query: String?, extras: Bundle?) {
+                    // Zero AudioFocus: apenas atualiza o estado Coolwalk
+                    publishState(TelemetryRepository.currentState(), forceArt = true)
+                }
             })
             isActive = true
         }
@@ -126,7 +137,10 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
             .putString(MediaMetadataCompat.METADATA_KEY_TITLE, title)
             .putString(MediaMetadataCompat.METADATA_KEY_ARTIST, subtitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM, "BMW 320i F30 · N20")
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_TITLE, title)
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_SUBTITLE, subtitle)
             .putString(MediaMetadataCompat.METADATA_KEY_ALBUM_ART_URI, artUri.toString())
+            .putString(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON_URI, artUri.toString())
             .build()
         mediaSession.setMetadata(metadata)
 
@@ -135,16 +149,31 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
                 PlaybackStateCompat.ACTION_PLAY or
                     PlaybackStateCompat.ACTION_PAUSE or
                     PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
+                    PlaybackStateCompat.ACTION_PLAY_FROM_SEARCH or
                     PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
             )
-            .setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1f)
+            .setState(PlaybackStateCompat.STATE_PLAYING, PlaybackStateCompat.PLAYBACK_POSITION_UNKNOWN, 0f)
             .build()
         mediaSession.setPlaybackState(pbState)
     }
 
     override fun onGetRoot(clientPackageName: String, clientUid: Int, rootHints: Bundle?): BrowserRoot {
-        return BrowserRoot(ROOT_ID, null)
+        val extras = Bundle().apply {
+            putBoolean(CONTENT_STYLE_SUPPORTED, true)
+            putInt(CONTENT_STYLE_BROWSABLE_HINT, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
+            putInt(CONTENT_STYLE_PLAYABLE_HINT, CONTENT_STYLE_LIST_ITEM_HINT_VALUE)
+        }
+        return BrowserRoot(ROOT_ID, extras)
+    }
+
+    private fun browsableTab(id: String, title: String, subtitle: String): MediaBrowserCompat.MediaItem {
+        val desc = MediaDescriptionCompat.Builder()
+            .setMediaId(id)
+            .setTitle(title)
+            .setSubtitle(subtitle)
+            .build()
+        return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_BROWSABLE)
     }
 
     private fun item(id: String, title: String, subtitle: String): MediaBrowserCompat.MediaItem {
@@ -157,16 +186,25 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
     }
 
     override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
-        val items = mutableListOf(
-            item(ITEM_LIVE_CARD, "///M Telemetry · Card Ao Vivo", "Potencia, Torque, Oleo e Modo (ZERO AudioFocus)"),
-            item(ITEM_PAGE_1, "Cockpit · 1 Performance", "RPM, Marcha, Potencia, Torque e Boost"),
-            item(ITEM_PAGE_2, "Cockpit · 2 Chassi & Motor", "Pneus, G-Meter, Tanque e Bateria"),
-            item(ITEM_PAGE_3, "Cockpit · 3 Diagnostico N20", "Saude, Alertas e Picos da Sessao"),
-            item(ITEM_MODE_PILL, "Modo Pilula HUD", "Barra compacta no canto superior direito"),
-            item(ITEM_MODE_SPLIT, "Modo Split-Screen (244x480)", "Lateral direita dedicada"),
-            item(ITEM_MODE_FULL, "Modo Tela Cheia", "Cockpit M opaco 100%"),
-            item(ITEM_MODE_OFF, "Ocultar Overlay BMW", "Limpar Surface 1285")
-        )
+        val items = when (parentId) {
+            ROOT_ID -> mutableListOf(
+                browsableTab(TAB_COCKPIT, "Cockpit M", "Card ao vivo e paginas 1, 2 e 3"),
+                browsableTab(TAB_MODES, "Modos Tela BMW", "Pilula, Split, Tela Cheia e Ocultar")
+            )
+            TAB_COCKPIT -> mutableListOf(
+                item(ITEM_LIVE_CARD, "///M Telemetry · Card Ao Vivo", "Potencia, Torque, Oleo e Modo (ZERO AudioFocus)"),
+                item(ITEM_PAGE_1, "Cockpit · 1 Performance", "RPM, Marcha, Potencia, Torque e Boost"),
+                item(ITEM_PAGE_2, "Cockpit · 2 Chassi & Motor", "Pneus, G-Meter, Tanque e Bateria"),
+                item(ITEM_PAGE_3, "Cockpit · 3 Diagnostico N20", "Saude, Alertas e Picos da Sessao")
+            )
+            TAB_MODES -> mutableListOf(
+                item(ITEM_MODE_PILL, "Modo Pilula HUD", "Barra compacta no canto superior direito"),
+                item(ITEM_MODE_SPLIT, "Modo Split-Screen (244x480)", "Lateral direita dedicada"),
+                item(ITEM_MODE_FULL, "Modo Tela Cheia", "Cockpit M opaco 100%"),
+                item(ITEM_MODE_OFF, "Ocultar Overlay BMW", "Limpar Surface 1285")
+            )
+            else -> mutableListOf()
+        }
         result.sendResult(items)
     }
 

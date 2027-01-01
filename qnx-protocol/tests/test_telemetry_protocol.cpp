@@ -80,9 +80,11 @@ int main() {
     assert(l100KmTenthsToKmLTenths(p.avgConsL100KmTenths) == 104);
     assert(kpaToPsiTenths(224) == 325);
     assert(strcmp(gearLabel(4, kDriveModeSport), "D") == 0);
-    assert(strcmp(gearLabel(8, kDriveModeSport), "S4") == 0);
+    assert(strcmp(gearLabel(8, kDriveModeSport), "D4") == 0);
     assert(strcmp(gearLabel(8, kDriveModeComfort), "D4") == 0);
-    assert(strcmp(gearLabel(p.gearCode, kDriveModeSport), "S3") == 0);
+    assert(strcmp(gearLabel(16, kDriveModeComfort), "S4") == 0);
+    assert(strcmp(gearLabel(24, kDriveModeComfort), "M4") == 0);
+    assert(strcmp(gearLabel(p.gearCode, kDriveModeSport), "D3") == 0);
     assert(strcmp(gearLabel(p.gearCode, kDriveModeComfort), "D3") == 0);
     assert(tireWheelStatus(p.tireStatusMask, 0) == kTireOk);
     assert(tireWheelStatus(p.tireStatusMask, 2) == kTireWarn);
@@ -106,7 +108,7 @@ int main() {
     assert(strstr(json, "\"cdSec\":45") != NULL);
     assert(strstr(json, "\"cv\":184") != NULL);
     assert(strstr(json, "\"nm\":270") != NULL);
-    assert(strstr(json, "\"gear\":\"S3\"") != NULL);
+    assert(strstr(json, "\"gear\":\"D3\"") != NULL);
     assert(strstr(json, "\"driveMode\":\"SPORT\"") != NULL);
     assert(strstr(json, "\"batt\":14.4") != NULL);
     assert(strstr(json, "\"flPsi\":32.5") != NULL);

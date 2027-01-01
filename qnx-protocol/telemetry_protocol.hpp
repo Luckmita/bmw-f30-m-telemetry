@@ -162,23 +162,39 @@ inline const char* driveModeLabel(uint8_t mode) {
     }
 }
 
-// Formats ZF8 gearCode (car/vehicle.hpp & real F30 0x228 capture: 1=N, 2=R, 3=P, 4=D, 5..12=forward 1..8)
-// with driveMode prefix.
-inline const char* gearLabel(uint8_t gearCode, uint8_t driveMode) {
-    const bool sport = (driveMode == kDriveModeSport || driveMode == kDriveModeSportPlus);
+// Formats ZF8 gearCode (car/vehicle.hpp & real F30 0x228 capture:
+//   1=N, 2=R, 3=P, 4=D, 5..12=D1..D8, 13..20=S1..S8, 21..28=M1..M8).
+// Never fakes S from driveMode (shifter state must come from the gearbox itself).
+inline const char* gearLabel(uint8_t gearCode, uint8_t /*driveMode*/) {
     switch (gearCode) {
         case 1:  return "N";
         case 2:  return "R";
         case 3:  return "P";
         case 4:  return "D";
-        case 5:  return sport ? "S1" : "D1";
-        case 6:  return sport ? "S2" : "D2";
-        case 7:  return sport ? "S3" : "D3";
-        case 8:  return sport ? "S4" : "D4";
-        case 9:  return sport ? "S5" : "D5";
-        case 10: return sport ? "S6" : "D6";
-        case 11: return sport ? "S7" : "D7";
-        case 12: return sport ? "S8" : "D8";
+        case 5:  return "D1";
+        case 6:  return "D2";
+        case 7:  return "D3";
+        case 8:  return "D4";
+        case 9:  return "D5";
+        case 10: return "D6";
+        case 11: return "D7";
+        case 12: return "D8";
+        case 13: return "S1";
+        case 14: return "S2";
+        case 15: return "S3";
+        case 16: return "S4";
+        case 17: return "S5";
+        case 18: return "S6";
+        case 19: return "S7";
+        case 20: return "S8";
+        case 21: return "M1";
+        case 22: return "M2";
+        case 23: return "M3";
+        case 24: return "M4";
+        case 25: return "M5";
+        case 26: return "M6";
+        case 27: return "M7";
+        case 28: return "M8";
         default: return "--";
     }
 }
