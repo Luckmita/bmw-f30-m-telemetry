@@ -201,11 +201,10 @@ int measureTextAA(const TelFont& font, const char* s) {
     return w;
 }
 
-// yTop is the approximate top of the line box (matches ascent cleanly).
+// yTop is the top of the line box; TelGlyph::yoff from Pillow getbbox() is already relative to yTop.
 void drawTextAA(TelemetryCanvas& cv, const TelFont& font, int x, int yTop, const char* s, uint32_t color) {
     if (!s) return;
     int penX = x;
-    const int baseY = yTop + (int)font.ascent;
     const uint32_t baseA = (color >> 24) & 0xFFu;
     const uint32_t rgb = color & 0x00FFFFFFu;
     while (*s) {
@@ -215,7 +214,7 @@ void drawTextAA(TelemetryCanvas& cv, const TelFont& font, int x, int yTop, const
         if (g.w > 0 && g.h > 0) {
             const unsigned char* src = kTelFontData + g.off;
             const int gx0 = penX + (int)g.xoff;
-            const int gy0 = baseY + (int)g.yoff;
+            const int gy0 = yTop + (int)g.yoff;
             for (int row = 0; row < (int)g.h; ++row) {
                 const int py = gy0 + row;
                 if (py < 0 || py >= cv.h) continue;
@@ -484,7 +483,7 @@ void drawCooldownView(TelemetryCanvas& cv, int x0, int w, int colTop, int colH,
         drawTextCenterAA(cv, kTelFont34, cx, cy - 26, "OK", pal.oilIdeal);
         drawTextCenterAA(cv, kTelFont13, cx, cy + 16, "LIBERADO", pal.oilIdeal);
     } else {
-        snprintf(buf, sizeof(buf), "%us", (unsigned)p.turboCooldownSec);
+        snprintf(buf, sizeof(buf), "%uS", (unsigned)p.turboCooldownSec);
         drawTextCenterAA(cv, kTelFont52, cx, cy - 34, buf, pal.textPrimary);
         drawTextCenterAA(cv, kTelFont13, cx, cy + 28, "AGUARDAR EM P", pal.oilAmber);
     }
@@ -699,7 +698,7 @@ void paintIdriveSplit(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
             drawTextCenterAA(cv, kTelFont34, cx, cy - 22, "OK", pal.oilIdeal);
             drawTextCenterAA(cv, kTelFont16, cx, cy + 92, "OK PARA DESLIGAR", pal.oilIdeal);
         } else {
-            snprintf(cbuf, sizeof(cbuf), "%us", (unsigned)p.turboCooldownSec);
+            snprintf(cbuf, sizeof(cbuf), "%uS", (unsigned)p.turboCooldownSec);
             drawTextCenterAA(cv, kTelFont34, cx, cy - 22, cbuf, pal.textPrimary);
             drawTextCenterAA(cv, kTelFont16, cx, cy + 92, "COOL-DOWN TURBINA", pal.oilAmber);
         }
