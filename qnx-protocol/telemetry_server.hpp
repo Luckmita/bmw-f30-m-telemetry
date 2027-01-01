@@ -63,7 +63,9 @@ public:
           toastSeverity_(0),
           lastHealthToastMs_(0),
           engineWasRunning_(false),
-          coolDecayTicks_(0) {
+          coolDecayTicks_(0),
+          oilWasCold_(false),
+          lastColdRevToastMs_(0) {
         pthread_mutex_init(&lock_, NULL);
         memset(&peerAddr_, 0, sizeof(peerAddr_));
         toastText_[0] = 0;
@@ -265,14 +267,21 @@ public:
         }
     }
 
-    bool getActiveToast(char* outText, size_t cap, uint8_t& outSeverity) {
+    bool getActiveToast(char* outText, size_t cap, uint8_t& outSeverity,
+                        bool suppressAutoCooldown = false) {
         if (!outText || cap == 0) return false;
         const uint32_t now = nowMs();
         pthread_mutex_lock(&lock_);
-        const bool active = (toastText_[0] != 0 && (int32_t)(toastUntilMs_ - now) > 0);
-        if (active) {
+        const bool timedActive = (toastText_[0] != 0 && (int32_t)(toastUntilMs_ - now) > 0);
+        bool active = false;
+        if (timedActive) {
             snprintf(outText, cap, "%s", toastText_);
             outSeverity = toastSeverity_;
+            active = true;
+        } else if (!suppressAutoCooldown && cooldownRemainingSec_ > 0) {
+            snprintf(outText, cap, "COOL-DOWN TURBINA: %ds  ~  AGUARDE EM P", cooldownRemainingSec_);
+            outSeverity = 2;
+            active = true;
         } else {
             outText[0] = 0;
             outSeverity = 0;
@@ -284,7 +293,8 @@ public:
     bool hasActiveToast() {
         const uint32_t now = nowMs();
         pthread_mutex_lock(&lock_);
-        const bool active = (toastText_[0] != 0 && (int32_t)(toastUntilMs_ - now) > 0);
+        const bool active = (toastText_[0] != 0 && (int32_t)(toastUntilMs_ - now) > 0) ||
+                            (cooldownRemainingSec_ > 0);
         pthread_mutex_unlock(&lock_);
         return active;
     }
@@ -521,13 +531,34 @@ private:
         // Warm-start / cold-start brief toast on engine transition 0 -> running
         if (!engineWasRunning_ && engineRunning && oilValid) {
             if (p.oilTempTenthsC >= 750) {
-                snprintf(pendingToast, sizeof(pendingToast), "MOTOR AQUECIDO - LIBERADO");
-                pendingDurMs = 4000u;
+                snprintf(pendingToast, sizeof(pendingToast), "MOTOR AQUECIDO (%d*C)  ~  LIBERADO",
+                         (int)(p.oilTempTenthsC / 10));
+                pendingDurMs = 5000u;
                 pendingSev = 1;
+                oilWasCold_ = false;
             } else {
-                snprintf(pendingToast, sizeof(pendingToast), "MOTOR FRIO - AQUECA ATE 75*C");
-                pendingDurMs = 4500u;
+                snprintf(pendingToast, sizeof(pendingToast), "AQUECENDO N20: %d*C / 75*C  ~  MAX 3.500 RPM",
+                         (int)(p.oilTempTenthsC / 10));
+                pendingDurMs = 12000u;
                 pendingSev = 0;
+                oilWasCold_ = true;
+            }
+        } else if (engineRunning && oilValid) {
+            if (p.oilTempTenthsC < 750) {
+                oilWasCold_ = true;
+                if ((p.flags & kTelFlagRpmValid) != 0 && p.rpm >= 3500u &&
+                    (lastColdRevToastMs_ == 0u || (uint32_t)(now - lastColdRevToastMs_) >= 10000u)) {
+                    snprintf(pendingToast, sizeof(pendingToast), "OLEO FRIO (%d*C)! REDUZA O GIRO",
+                             (int)(p.oilTempTenthsC / 10));
+                    pendingDurMs = 4000u;
+                    pendingSev = 3;
+                    lastColdRevToastMs_ = now;
+                }
+            } else if (oilWasCold_) {
+                oilWasCold_ = false;
+                snprintf(pendingToast, sizeof(pendingToast), "OLEO 75*C  ~  MOTOR LIBERADO!");
+                pendingDurMs = 5000u;
+                pendingSev = 1;
             }
         }
         engineWasRunning_ = engineRunning;
@@ -571,7 +602,7 @@ private:
                 if (cooldownRemainingSec_ == 0) {
                     cooldownCompletedInPark_ = true;
                     snprintf(pendingToast, sizeof(pendingToast), "OK PARA DESLIGAR O MOTOR");
-                    pendingDurMs = 5000u;
+                    pendingDurMs = 8000u;
                     pendingSev = 1;
                 }
             }
@@ -739,6 +770,8 @@ private:
     uint32_t lastHealthToastMs_;
     bool engineWasRunning_;
     int coolDecayTicks_;
+    bool oilWasCold_;
+    uint32_t lastColdRevToastMs_;
 };
 
 } // namespace car

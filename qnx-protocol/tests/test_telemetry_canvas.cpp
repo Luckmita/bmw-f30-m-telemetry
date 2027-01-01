@@ -307,6 +307,32 @@ int main(int argc, char** argv) {
 
         telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetrySplitScreen, true, 0, 0, false, &dex, "MODO: AA SPLIT", 0);
         snprintf(p, sizeof(p), "%s/aa_split_toast.ppm", argv[2]); savePpm(p, buf, kW, kH);
+
+        // McLaren Senna Shift-Light + SHIFT! badge + Hero Gear Box + Boost Red at 6350 RPM
+        NbtTelemetryPacket sh = demo;
+        sh.rpm = 6350;
+        sh.speedKmhTenths = 1800;
+        sh.powerKwTenths = 1824;
+        sh.torqueNmTenths = 3680;
+        sh.boostMbar = 1450;
+        TelemetryPeakTracker speaks = dpeaks;
+        speaks.dispPowerCv = 248;
+        speaks.dispTorqueNm = 368;
+        speaks.dispBoostMbar = 1450;
+        telemetryPaint(cv, sh, speaks, (uint8_t)kTelemetryFullCockpit, true, 0, 0, false, &dex);
+        snprintf(p, sizeof(p), "%s/page1_senna_shift.ppm", argv[2]); savePpm(p, buf, kW, kH);
+
+        // Persistent Cool-down countdown pill in OFF mode
+        telemetryPaint(cv, demo, dpeaks, (uint8_t)kTelemetryOff, true, 0, 0, false, &dex,
+                       "COOL-DOWN TURBINA: 42s  ~  AGUARDE EM P", 2);
+        snprintf(p, sizeof(p), "%s/cooldown_auto_pill.ppm", argv[2]); savePpm(p, buf, kW, kH);
+
+        // Warm-up screen preview (oil = 48 C)
+        NbtTelemetryPacket wu = demo;
+        wu.oilTempTenthsC = 480;
+        wu.rpm = 1850;
+        telemetryPaint(cv, wu, dpeaks, (uint8_t)kTelemetryFullCockpit, true, 0, 1, false, &dex);
+        snprintf(p, sizeof(p), "%s/warmup_view.ppm", argv[2]); savePpm(p, buf, kW, kH);
     }
 
     free(buf);

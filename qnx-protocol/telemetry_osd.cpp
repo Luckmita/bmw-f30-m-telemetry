@@ -227,10 +227,16 @@ void TelemetryOsd::loop() {
         const bool vis = (st & 1) != 0;
         const bool aaActive = (st & 2) != 0;
         const uint8_t mode = (uint8_t)((st >> 8) & 0xFF);
+        uint8_t page = 0;
+        uint8_t phasePreview = 0;
+        bool readyOff = false;
+        if (server_) server_->getOsdUiState(page, phasePreview, readyOff);
         char toastBuf[64];
         toastBuf[0] = 0;
         uint8_t toastSev = 0;
-        const bool hasToast = (server_ != NULL) && server_->getActiveToast(toastBuf, sizeof(toastBuf), toastSev);
+        const bool suppressAutoCd = (mode == (uint8_t)nbt::car::kTelemetryFullCockpit && page == 0u);
+        const bool hasToast = (server_ != NULL) &&
+                              server_->getActiveToast(toastBuf, sizeof(toastBuf), toastSev, suppressAutoCd);
         const bool wantPixels = vis && (hasToast ||
                                         (mode != (uint8_t)nbt::car::kTelemetryOff &&
                                          mode != (uint8_t)nbt::car::kTelemetryCoolwalkCard));
@@ -245,10 +251,6 @@ void TelemetryOsd::loop() {
         if (server_) {
             const nbt::car::NbtTelemetryPacket pkt = server_->snapshot();
             const nbt::car::TelemetryExtras extras = server_->extrasSnapshot();
-            uint8_t page = 0;
-            uint8_t phasePreview = 0;
-            bool readyOff = false;
-            server_->getOsdUiState(page, phasePreview, readyOff);
             peaks.update(pkt, osdNowMs());
             postFrame(win, bufs, ptrs, frame, pw, ph, &pkt, &peaks, mode, aaActive,
                       page, phasePreview, readyOff, &extras,
