@@ -86,16 +86,19 @@ int main() {
     zeroPkt.powerKwTenths = 0;
     zeroPkt.torqueNmTenths = 0;
     zeroPkt.rpm = 1200;
-    peaks.update(zeroPkt, 2000u); // dt = 1000 ms < 1800 ms -> MUST stay at 184/270!
+    peaks.update(zeroPkt, 2000u); // lift-off detected: dropAtMs = 2000u -> MUST stay at 184/270!
     assert(peaks.dispPowerCv == 184);
     assert(peaks.dispTorqueNm == 270);
-    peaks.update(zeroPkt, 2700u); // dt = 1700 ms < 1800 ms -> STILL holding!
+    peaks.update(zeroPkt, 3000u); // 1000 ms after lift-off < 1800 ms -> STILL holding!
     assert(peaks.dispPowerCv == 184);
     assert(peaks.dispTorqueNm == 270);
-    peaks.update(zeroPkt, 2900u); // dt = 1900 ms >= 1800 ms -> gliding down smoothly, NOT snapped to 0!
+    peaks.update(zeroPkt, 3700u); // 1700 ms after lift-off < 1800 ms -> STILL holding!
+    assert(peaks.dispPowerCv == 184);
+    assert(peaks.dispTorqueNm == 270);
+    peaks.update(zeroPkt, 3900u); // 1900 ms after lift-off >= 1800 ms -> gliding down smoothly, NOT snapped to 0!
     assert(peaks.dispPowerCv > 0 && peaks.dispPowerCv < 184);
     assert(peaks.dispTorqueNm > 0 && peaks.dispTorqueNm < 270);
-    for (uint32_t t = 2950u; t <= 5500u; t += 50u) {
+    for (uint32_t t = 3950u; t <= 7000u; t += 50u) {
         peaks.update(zeroPkt, t);
     }
     assert(peaks.dispPowerCv == 0);
@@ -107,7 +110,7 @@ int main() {
     assert(peaks.peakRpm < 4200);
 
     // Restore full values for visual checks
-    peaks.update(pkt, 6000u);
+    peaks.update(pkt, 7500u);
 
     // 1. kTelemetryOff and kTelemetryCoolwalkCard -> 100% transparent
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryOff, true);
