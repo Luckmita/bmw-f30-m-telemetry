@@ -602,7 +602,7 @@ void paintSplitScreen(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
     // Header fits neatly inside 244 px
     drawMLogoStripes(cv, x0 + 12, 18, 6, 20, 3, 5, pal);
     drawTextAA(cv, kTelFont16, x0 + 44, 17, "M TELEMETRY", pal.textPrimary);
-    drawTextRightAA(cv, cv.w - 12, 42, "F30 N20", kTelFont13, pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, cv.w - 12, 42, "F30 N20", pal.textMuted);
 
     // Drive mode bar below logo
     drawDriveModeBar(cv, x0 + 12, 62, pw - 24, 34, p.driveMode, pal);
@@ -615,18 +615,18 @@ void paintSplitScreen(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
     // Power block
     drawTextAA(cv, kTelFont13, x0 + 12, 110, "POTENCIA", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d", peaks.peakPowerCv);
-    drawTextRightAA(cv, cv.w - 12, 110, buf, kTelFont13, pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, cv.w - 12, 110, buf, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", cvVal);
-    drawTextAA(cv, x0 + 12, 128, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont34, x0 + 12, 128, buf, pal.textPrimary);
     drawTextAA(cv, kTelFont16, x0 + 18 + measureTextAA(kTelFont34, buf), 144, "cv", pal.textLabel);
     drawSegmentedBar(cv, x0 + 12, 176, pw - 24, 18, 18, 3, 5, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
 
     // Torque block
     drawTextAA(cv, kTelFont13, x0 + 12, 208, "TORQUE", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d", peaks.peakTorqueNm);
-    drawTextRightAA(cv, cv.w - 12, 208, buf, kTelFont13, pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, cv.w - 12, 208, buf, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", nmVal);
-    drawTextAA(cv, x0 + 12, 226, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont34, x0 + 12, 226, buf, pal.textPrimary);
     drawTextAA(cv, kTelFont16, x0 + 18 + measureTextAA(kTelFont34, buf), 242, "Nm", pal.textLabel);
     drawSegmentedBar(cv, x0 + 12, 274, pw - 24, 18, 18, 3, 5, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
 
@@ -638,7 +638,7 @@ void paintSplitScreen(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
     drawTextAA(cv, kTelFont13, x0 + 20, 340, "RPM", pal.textMuted);
     const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
         ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawTextRightAA(cv, cv.w - 20, 316, gear, kTelFont22, pal.mLightBlue);
+    drawTextRightAA(cv, kTelFont22, cv.w - 20, 316, gear, pal.mLightBlue);
     drawSegmentedBar(cv, x0 + 20, 358, pw - 40, 10, 18, 2, 3, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
 
     // Footer cells: Oil & Coolant (compact, zero clipping)
@@ -682,7 +682,7 @@ void paintIdriveSplit(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
 
     drawMLogoStripes(cv, x0 + 18, y0 + 18, 8, 24, 4, 7, pal);
     drawTextAA(cv, kTelFont22, x0 + 62, y0 + 16, "M TELEMETRY", pal.textPrimary);
-    drawTextRightAA(cv, cv.w - 18, y0 + 22, "F30 N20", kTelFont13, pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, cv.w - 18, y0 + 22, "F30 N20", pal.textMuted);
 
     drawDriveModeBar(cv, x0 + 18, y0 + 54, pw - 36, 38, p.driveMode, pal);
 
@@ -714,18 +714,18 @@ void paintIdriveSplit(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
     // Power
     drawTextAA(cv, kTelFont13, x0 + 20, y0 + 108, "POTENCIA", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d CV", peaks.peakPowerCv);
-    drawTextRightAA(cv, cv.w - 20, y0 + 108, buf, kTelFont13, pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, cv.w - 20, y0 + 108, buf, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", cvVal);
-    drawTextAA(cv, x0 + 20, y0 + 124, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont34, x0 + 20, y0 + 124, buf, pal.textPrimary);
     drawTextAA(cv, kTelFont16, x0 + 28 + measureTextAA(kTelFont34, buf), y0 + 140, "cv", pal.textLabel);
     drawSegmentedBar(cv, x0 + 20, y0 + 170, pw - 40, 20, 24, 3, 6, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
 
     // Torque
     drawTextAA(cv, kTelFont13, x0 + 20, y0 + 204, "TORQUE", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d NM", peaks.peakTorqueNm);
-    drawTextRightAA(cv, cv.w - 20, y0 + 204, buf, kTelFont13, pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, cv.w - 20, y0 + 204, buf, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", nmVal);
-    drawTextAA(cv, x0 + 20, y0 + 220, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont34, x0 + 20, y0 + 220, buf, pal.textPrimary);
     drawTextAA(cv, kTelFont16, x0 + 28 + measureTextAA(kTelFont34, buf), y0 + 236, "Nm", pal.textLabel);
     drawSegmentedBar(cv, x0 + 20, y0 + 266, pw - 40, 20, 24, 3, 6, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
 
@@ -734,7 +734,7 @@ void paintIdriveSplit(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
     drawTextAA(cv, kTelFont16, x0 + 20, y0 + 300, buf, pal.textPrimary);
     const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
         ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawTextRightAA(cv, cv.w - 20, y0 + 298, gear, kTelFont22, pal.mLightBlue);
+    drawTextRightAA(cv, kTelFont22, cv.w - 20, y0 + 298, gear, pal.mLightBlue);
     drawSegmentedBar(cv, x0 + 20, y0 + 328, pw - 40, 14, 28, 2, 4, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
 
     // Footer: Oil / Coolant / Speed
