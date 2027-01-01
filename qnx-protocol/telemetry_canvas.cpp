@@ -1085,10 +1085,10 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
         : ((p.driveMode == nbt::car::kDriveModeComfort || p.driveMode == nbt::car::kDriveModeEcoPro)
             ? pal.borderBlue : pal.border);
     roundRectBorder(cv, gx0, gy0, gx1, gy1, 10, 2, gearBorder, pal.inner);
-    drawTextCenterAA(cv, kTelFont12, (gx0 + gx1) / 2, gy0 + 4, "ZF8", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, (gx0 + gx1) / 2, gy0 + 6, "ZF8", pal.textMuted);
     const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
         ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawTextCenterAA(cv, kTelFont58, (gx0 + gx1) / 2, gy0 + 13, gear,
+    drawTextCenterAA(cv, kTelFont38, (gx0 + gx1) / 2, gy0 + 21, gear,
                      (shiftNow || sportMode) ? pal.mRed : pal.mLightBlue);
 
     // 28 slanted RPM segments
