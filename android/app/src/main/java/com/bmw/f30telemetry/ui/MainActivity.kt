@@ -43,6 +43,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvStatus: TextView
     private lateinit var tvLive: TextView
     private lateinit var tvHealth: TextView
+    private var curPage = 0
+    private var curPhasePreview = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -119,10 +121,30 @@ class MainActivity : AppCompatActivity() {
                 DisplayMode.SPLIT_SCREEN -> DisplayMode.HUD_PILL
                 DisplayMode.HUD_PILL -> DisplayMode.FULL_COCKPIT
                 DisplayMode.FULL_COCKPIT -> DisplayMode.IDRIVE_SPLIT
-                else -> DisplayMode.COOLWALK_CARD
+                DisplayMode.IDRIVE_SPLIT -> DisplayMode.OFF
+                else -> DisplayMode.HUD_PILL
             }
             TelemetryRepository.setDisplayMode(next)
             Toast.makeText(this, "Modo: ${next.name}", Toast.LENGTH_SHORT).show()
+        })
+
+        root.addView(makeButton("Pagina Cockpit (1: Perf / 2: Chassi / 3: Diag)", "#1E252E") {
+            curPage = (curPage + 1) % 3
+            curPhasePreview = 0
+            TelemetryRepository.setCockpitPage(curPage, curPhasePreview)
+            Toast.makeText(this, "Cockpit Pagina ${curPage + 1}", Toast.LENGTH_SHORT).show()
+        })
+
+        root.addView(makeButton("Testar Fase (Auto / Warmup / Cool-Down / OK)", "#1E252E") {
+            curPhasePreview = (curPhasePreview + 1) % 4
+            val lbl = when (curPhasePreview) {
+                1 -> "WARMUP (Frio)"
+                2 -> "COOL-DOWN (Turbina)"
+                3 -> "OK PARA DESLIGAR"
+                else -> "AUTO"
+            }
+            TelemetryRepository.setCockpitPage(0, curPhasePreview)
+            Toast.makeText(this, "Fase: $lbl", Toast.LENGTH_SHORT).show()
         })
 
         root.addView(makeButton("Exportar Log .CSV (Excel / Datazap)", "#E22718") {

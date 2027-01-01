@@ -29,13 +29,14 @@ void nap(const volatile bool& running, int ms) {
 
 int postFrame(screen_window_t win, void* const* bufs, void* const* ptrs, int& frame,
               int pw, int ph, const nbt::car::NbtTelemetryPacket* pkt,
-              const TelemetryPeakTracker* peaks, uint8_t mode, bool aaActive) {
+              const TelemetryPeakTracker* peaks, uint8_t mode, bool aaActive,
+              uint8_t page, uint8_t phasePreview, bool readyOff) {
     TelemetryCanvas cv;
     cv.px = (uint32_t*)ptrs[frame % 2];
     cv.w = pw;
     cv.h = ph;
     cv.stride = pw;
-    if (pkt && peaks) telemetryPaint(cv, *pkt, *peaks, mode, aaActive);
+    if (pkt && peaks) telemetryPaint(cv, *pkt, *peaks, mode, aaActive, page, phasePreview, readyOff);
     else telemetryClear(cv);
     int rect[4] = { 0, 0, pw, ph };
     const int rc = screen_post_window(win, (screen_buffer_t)bufs[frame % 2], 1, rect, 0);
@@ -199,7 +200,7 @@ void TelemetryOsd::loop() {
     ready_ = true;
 
     int frame = 0;
-    const int rc = postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false);
+    const int rc = postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false, 0, 0, false);
     if (rc) printf("[TelOsd] first post of window \"%s\" failed (errno=%d)\n", idstr, errno);
 
     for (int tries = 0; running_ && !surfaceReady_ && tries < 10; ++tries) {
@@ -228,7 +229,7 @@ void TelemetryOsd::loop() {
                                 mode != (uint8_t)nbt::car::kTelemetryCoolwalkCard;
         if (!wantPixels) {
             if (drawn) {
-                postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false);
+                postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false, 0, 0, false);
                 drawn = false;
             }
             nap(running_, 100);
@@ -236,14 +237,18 @@ void TelemetryOsd::loop() {
         }
         if (server_) {
             const nbt::car::NbtTelemetryPacket pkt = server_->snapshot();
+            uint8_t page = 0;
+            uint8_t phasePreview = 0;
+            bool readyOff = false;
+            server_->getOsdUiState(page, phasePreview, readyOff);
             peaks.update(pkt, osdNowMs());
-            postFrame(win, bufs, ptrs, frame, pw, ph, &pkt, &peaks, mode, aaActive);
+            postFrame(win, bufs, ptrs, frame, pw, ph, &pkt, &peaks, mode, aaActive, page, phasePreview, readyOff);
             drawn = true;
         }
-        nap(running_, 100); // 10 Hz
+        nap(running_, 50); // 20 Hz for smooth lift-off glide-down animation
     }
 
-    if (drawn) postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false);
+    if (drawn) postFrame(win, bufs, ptrs, frame, pw, ph, NULL, NULL, 0, false, 0, 0, false);
     surfaceReady_ = false;
     screen_destroy_window(win);
     screen_destroy_context(ctx);

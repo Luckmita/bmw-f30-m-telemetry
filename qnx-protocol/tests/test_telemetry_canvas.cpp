@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Host unit tests for telemetry_canvas.{hpp,cpp} (QNX Surface 1285 renderer)
+// Host unit tests for telemetry_canvas.{hpp,cpp} (QNX Surface 1285 OEM renderer)
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,7 +56,7 @@ int main() {
     pkt.oilTempTenthsC = 960; // 96 C (ideal N20)
     pkt.coolantTempTenthsC = 1040; // 104 C (normal N20 comfort)
     pkt.outsideTempTenthsC = 240;
-    pkt.gearCode = 7; // 4th forward gear
+    pkt.gearCode = 8; // S4 / D4 (fixed off-by-one)
     pkt.driveMode = (uint8_t)kDriveModeSport;
     pkt.gLatMilli = 350;
     pkt.gLonMilli = -210;
@@ -66,28 +66,48 @@ int main() {
                          kTelFlagGearValid | kTelFlagRpmValid |
                          kTelFlagGForceValid);
 
+    // Verify 0xAARRGGBB color packing (R in bits 16..23, B in bits 0..7)
+    const uint32_t pureRed = telRgba(0xE2, 0x27, 0x18, 0xFF);
+    assert(((pureRed >> 24) & 0xFFu) == 0xFFu);
+    assert(((pureRed >> 16) & 0xFFu) == 0xE2u);
+    assert(((pureRed >> 8) & 0xFFu) == 0x27u);
+    assert((pureRed & 0xFFu) == 0x18u);
+
     TelemetryPeakTracker peaks;
     peaks.update(pkt, 1000u);
     assert(peaks.peakPowerCv == 184);
     assert(peaks.peakTorqueNm == 270);
+    assert(peaks.dispPowerCv == 184);
+    assert(peaks.dispTorqueNm == 270);
     assert(peaks.peakRpm == 4200);
 
-    // Peak hold test: stays at peak for < 3500 ms, decays after >= 3500 ms
-    NbtTelemetryPacket lowPkt = pkt;
-    lowPkt.powerKwTenths = 500;
-    lowPkt.torqueNmTenths = 1000;
-    lowPkt.rpm = 1500;
-    peaks.update(lowPkt, 4000u); // dt = 3000 ms < 3500 ms
-    assert(peaks.peakPowerCv == 184);
-    assert(peaks.peakTorqueNm == 270);
-    assert(peaks.peakRpm == 4200);
-    peaks.update(lowPkt, 4600u); // dt = 3600 ms >= 3500 ms
+    // Lift-off hold (1.8 s) + smooth glide-down to 0 for displayed Power & Torque!
+    NbtTelemetryPacket zeroPkt = pkt;
+    zeroPkt.powerKwTenths = 0;
+    zeroPkt.torqueNmTenths = 0;
+    zeroPkt.rpm = 1200;
+    peaks.update(zeroPkt, 2000u); // dt = 1000 ms < 1800 ms -> MUST stay at 184/270!
+    assert(peaks.dispPowerCv == 184);
+    assert(peaks.dispTorqueNm == 270);
+    peaks.update(zeroPkt, 2700u); // dt = 1700 ms < 1800 ms -> STILL holding!
+    assert(peaks.dispPowerCv == 184);
+    assert(peaks.dispTorqueNm == 270);
+    peaks.update(zeroPkt, 2900u); // dt = 1900 ms >= 1800 ms -> gliding down smoothly, NOT snapped to 0!
+    assert(peaks.dispPowerCv > 0 && peaks.dispPowerCv < 184);
+    assert(peaks.dispTorqueNm > 0 && peaks.dispTorqueNm < 270);
+    for (uint32_t t = 2950u; t <= 5500u; t += 50u) {
+        peaks.update(zeroPkt, t);
+    }
+    assert(peaks.dispPowerCv == 0);
+    assert(peaks.dispTorqueNm == 0);
+
+    // Peak hold decay check after >= 3500 ms
     assert(peaks.peakPowerCv < 184);
     assert(peaks.peakTorqueNm < 270);
     assert(peaks.peakRpm < 4200);
 
-    // Restore peak for visual checks
-    peaks.update(pkt, 5000u);
+    // Restore full values for visual checks
+    peaks.update(pkt, 6000u);
 
     // 1. kTelemetryOff and kTelemetryCoolwalkCard -> 100% transparent
     telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryOff, true);
@@ -121,43 +141,51 @@ int main() {
     const unsigned long long nightRgb = sumRgbRect(buf, 794, 16, 1264, 70);
     assert(nightRgb > 0 && nightRgb < dayRgb);
 
-    // 6. kTelemetryFullCockpit: aaActive=true keeps 0..71 rail clear; false fills 0..1279
-    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true);
+    // 6. kTelemetryFullCockpit: 100% opaque (alpha == 0xFF) + left rail clear when aaActive=true
+    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 0, false);
+    assert(countNonZeroRect(buf, 0, 0, 72, kH) == 0);
+    assert(((buf[200 * kW + 100] >> 24) & 0xFFu) == 0xFFu); // opaque background!
+    // Pages 1 (Chassi) and 2 (Diag) render cleanly
+    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 1, 0, false);
     assert(countNonZeroRect(buf, 0, 0, 72, kH) == 0);
     assert(countNonZeroRect(buf, 72, 0, kW, kH) > 400000);
-    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, false);
+    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, false, 2, 0, false);
     assert(countNonZeroRect(buf, 0, 0, 72, kH) > 10000);
 
-    // 7. Thermal phase resolver (WARMUP / ACTIVE / COOLDOWN / Reverse override)
+    // 7. Thermal phase views (WARMUP, COOLDOWN, READY_OFF) + Reverse override
+    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 1, false); // WARMUP preview
+    assert(countNonZeroRect(buf, 72, 68, kW, kH) > 300000);
+    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 2, false); // COOLDOWN preview
+    assert(countNonZeroRect(buf, 72, 68, kW, kH) > 300000);
+    telemetryPaint(cv, pkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 0, 3, true);  // READY_OFF preview
+    assert(countNonZeroRect(buf, 72, 68, kW, kH) > 300000);
+
     NbtTelemetryPacket th = pkt;
     th.oilTempTenthsC = 550; // < 75 C
-    assert(computeThermalPhase(th) == kTelPhaseWarmup);
+    assert(computeThermalPhase(th, false, 0) == kTelPhaseWarmup);
     th.oilTempTenthsC = 950;
-    assert(computeThermalPhase(th) == kTelPhaseActive);
+    assert(computeThermalPhase(th, false, 0) == kTelPhaseActive);
     th.gearCode = 3u; // P
     th.rpm = 720;
     th.turboCooldownSec = 45;
-    assert(computeThermalPhase(th) == kTelPhaseCooldown);
+    assert(computeThermalPhase(th, false, 0) == kTelPhaseCooldown);
+    th.turboCooldownSec = 0;
+    assert(computeThermalPhase(th, true, 0) == kTelPhaseReadyOff);
     th.gearCode = 2u; // R always overrides to ACTIVE (never covers camera)
-    assert(computeThermalPhase(th) == kTelPhaseActive);
+    assert(computeThermalPhase(th, true, 2) == kTelPhaseActive);
 
     // 8. LayerManager render order composition tests (1281 pill, 1284 offer, 1285 tel, 1283 fav, 1282 AA)
     char order[96];
     telemetryRenderOrder(order, sizeof(order), "0x502", 0, 0, 0);
     assert(strcmp(order, "0x502") == 0);
-
     telemetryRenderOrder(order, sizeof(order), "0x502", 0, 0, 1285);
     assert(strcmp(order, "0x505,0x502") == 0);
-
     telemetryRenderOrder(order, sizeof(order), "0x501,0x502", 1281, 0, 1285);
     assert(strcmp(order, "0x501,0x505,0x502") == 0);
-
     telemetryRenderOrder(order, sizeof(order), "0x504,0x502", 0, 1284, 1285);
     assert(strcmp(order, "0x504,0x505,0x502") == 0);
-
     telemetryRenderOrder(order, sizeof(order), "0x501,0x504,0x502", 1281, 1284, 1285);
     assert(strcmp(order, "0x501,0x504,0x505,0x502") == 0);
-
     telemetryRenderOrder(order, sizeof(order), "0x501,0x504,0x503,0x502,0x100", 1281, 1284, 1285);
     assert(strcmp(order, "0x501,0x504,0x505,0x503,0x502,0x100") == 0);
 

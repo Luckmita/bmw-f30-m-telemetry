@@ -28,13 +28,10 @@
             </intent-filter>
         </activity>
 
-        <!-- Metadata obrigatoria do Android Auto -->
+        <!-- Metadata obrigatoria do Android Auto (apenas media = igual ao Spotify, sem conflito template!) -->
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
-        <meta-data
-            android:name="androidx.car.app.minCarApiLevel"
-            android:value="6" />
 
         <!-- ForegroundService mantem UDP bindSocket ativo com tela do S25+ apagada no bolso -->
         <service
@@ -42,20 +39,12 @@
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
-        <!-- Tela no Android Auto (categoria IOT: painel rapido + botoes de 1 toque para modo de exibicao) -->
-        <service
-            android:name=".auto.TelemetryCarAppService"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.IOT" />
-            </intent-filter>
-        </service>
-
-        <!-- Modo Card Coolwalk (MediaBrowserService SEM solicitar AudioFocus) -->
+        <!-- Modo Card Coolwalk + Grade de Apps Android Auto (MediaBrowserService SEM solicitar AudioFocus) -->
         <service
             android:name=".media.TelemetryMediaService"
-            android:exported="true">
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name">
             <intent-filter>
                 <action android:name="android.media.browse.MediaBrowserService" />
             </intent-filter>

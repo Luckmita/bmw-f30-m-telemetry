@@ -1,6 +1,7 @@
 package com.bmw.f30telemetry.net
 
 import android.net.Network
+import android.os.ParcelFileDescriptor
 import com.bmw.f30telemetry.model.DisplayMode
 import com.bmw.f30telemetry.model.DrivingMode
 import com.bmw.f30telemetry.model.FuelType
@@ -52,6 +53,9 @@ class UdpTelemetryBridge(
         const val CMD_SET_ZBE_GAINS = 2
         const val CMD_PING = 3
         const val CMD_SET_COCKPIT_FOCUS = 4
+        const val CMD_SET_PAGE = 5
+
+        const val LIFT_HOLD_MS = 1800L
 
         const val FLAG_OIL_VALID = 1 shl 3
         const val FLAG_COOLANT_VALID = 1 shl 4
@@ -101,6 +105,27 @@ class UdpTelemetryBridge(
     private var peakRpmAtMs = 0L
     private var peakBoost = 0.0f
     private var peakBoostAtMs = 0L
+
+    private var dispPowerCv = 0
+    private var dispTorqueNm = 0
+    private var powerDropAtMs = 0L
+    private var torqueDropAtMs = 0L
+    private var lastDecodeMs = 0L
+    private var powerDropping = false
+    private var torqueDropping = false
+
+    private fun bindSocketToWifi(s: DatagramSocket, net: Network?) {
+        if (net == null) return
+        try {
+            net.bindSocket(s)
+        } catch (_: Exception) {
+            runCatching {
+                ParcelFileDescriptor.fromDatagramSocket(s).use { pfd ->
+                    net.bindSocket(pfd.fileDescriptor)
+                }
+            }
+        }
+    }
 
     /**
      * Vincula os sockets UDP ao objeto Network do Wi-Fi do carro (ConnectivityManager.NetworkCallback),
@@ -172,6 +197,33 @@ class UdpTelemetryBridge(
         val railBarVal = if ((flags and FLAG_RAIL_PRESS_VALID) != 0 && railBarRaw > 0) railBarRaw else null
         val gForceValid = (flags and FLAG_GFORCE_VALID) != 0
 
+        // Lift-off hold (1.8 s) + smooth glide-down to 0 for Power (cv) and Torque (Nm)
+        val dtMs = if (lastDecodeMs > 0L) (nowMs - lastDecodeMs).coerceIn(1L, 250L) else 50L
+        lastDecodeMs = nowMs
+        if (cv >= dispPowerCv) {
+            dispPowerCv = cv
+            powerDropping = false
+        } else if (!powerDropping) {
+            powerDropping = true
+            powerDropAtMs = nowMs
+        } else if (nowMs - powerDropAtMs >= LIFT_HOLD_MS) {
+            val step = maxOf(((dispPowerCv - cv) * dtMs / 320L).toInt(), (current.profile.maxPowerCv * dtMs / 1400L).toInt().coerceAtLeast(1))
+            dispPowerCv = (dispPowerCv - step).coerceAtLeast(cv)
+            if (dispPowerCv == cv) powerDropping = false
+        }
+
+        if (nm >= dispTorqueNm) {
+            dispTorqueNm = nm
+            torqueDropping = false
+        } else if (!torqueDropping) {
+            torqueDropping = true
+            torqueDropAtMs = nowMs
+        } else if (nowMs - torqueDropAtMs >= LIFT_HOLD_MS) {
+            val step = maxOf(((dispTorqueNm - nm) * dtMs / 320L).toInt(), (current.profile.maxTorqueNm * dtMs / 1400L).toInt().coerceAtLeast(1))
+            dispTorqueNm = (dispTorqueNm - step).coerceAtLeast(nm)
+            if (dispTorqueNm == nm) torqueDropping = false
+        }
+
         // Peak Hold 3,5 s antes de iniciar decaimento suave (estilo P3 / conta-giros de corrida)
         if (cv >= peakPower) {
             peakPower = cv
@@ -214,8 +266,8 @@ class UdpTelemetryBridge(
             cockpitFocused = cockpitFocused,
             nightMode = (flags and FLAG_NIGHT_MODE) != 0,
             turboCooldownSec = turboCooldownSec,
-            powerCv = cv,
-            torqueNm = nm,
+            powerCv = dispPowerCv,
+            torqueNm = dispTorqueNm,
             peakPowerCv = peakPower,
             peakTorqueNm = peakTorque,
             avgConsKmL = kmL,
@@ -252,7 +304,8 @@ class UdpTelemetryBridge(
             1 -> "N"
             2 -> "R"
             3 -> "P"
-            in 4..11 -> "${if (sport) "S" else "D"}${gearCode - 3}"
+            4 -> "D"
+            in 5..12 -> "${if (sport) "S" else "D"}${gearCode - 4}"
             else -> "--"
         }
     }
@@ -263,6 +316,21 @@ class UdpTelemetryBridge(
 
     fun sendCockpitFocus(focused: Boolean) {
         sendCmd(cmdType = CMD_SET_COCKPIT_FOCUS, modeCode = 0, cockpitFocused = focused)
+    }
+
+    fun sendPageAndPhase(page: Int, phasePreview: Int) {
+        val buf = ByteBuffer.allocate(CMD_BYTES).order(ByteOrder.LITTLE_ENDIAN)
+        buf.putInt(MAGIC_BMWM)
+        buf.put(VERSION.toByte())
+        buf.put(CMD_SET_PAGE.toByte())
+        buf.put(page.coerceIn(0, 2).toByte())
+        buf.put(0.toByte())
+        buf.putShort(0)
+        buf.putShort(0)
+        buf.putShort(0)
+        buf.put(phasePreview.coerceIn(0, 3).toByte())
+        buf.put(0.toByte())
+        sendRaw(buf.array())
     }
 
     /**
@@ -309,8 +377,8 @@ class UdpTelemetryBridge(
                 val existing = synchronized(socketLock) { rxSocket }
                 val s = existing ?: DatagramSocket(null).apply {
                     reuseAddress = true
-                    wifiNetwork?.bindSocket(this) // ANTES do bind()!
-                    bind(InetSocketAddress(0))
+                    bind(InetSocketAddress(0)) // PRIMEIRO bind() para gerar porta valida (evita "port out of range:-1")!
+                    bindSocketToWifi(this, wifiNetwork)
                 }
                 val ownsSocket = (existing == null)
                 try {
@@ -338,8 +406,8 @@ class UdpTelemetryBridge(
                     localSocket = DatagramSocket(null).apply {
                         reuseAddress = true
                         soTimeout = SOCKET_TIMEOUT_MS
-                        wifiNetwork?.bindSocket(this) // ANTES do bind() (obrigatorio Android 14/15)!
-                        bind(InetSocketAddress(port))
+                        bind(InetSocketAddress(port)) // PRIMEIRO bind(port) (evita "port out of range:-1" no Android 14/15)!
+                        bindSocketToWifi(this, wifiNetwork)
                     }
                     synchronized(socketLock) {
                         rxSocket?.close()

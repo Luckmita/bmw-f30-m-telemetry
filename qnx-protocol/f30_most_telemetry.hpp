@@ -140,9 +140,26 @@ public:
                 return true;
             }
             case kF30FktGear: {
-                if (n < 1 || p[0] == 0 || p[0] == 15) return false;
+                if (n < 1 || p[0] == 0 || p[0] == 15 || p[0] > 12) return false;
                 pkt_.gearCode = p[0];
                 pkt_.flags |= kTelFlagGearValid;
+                return true;
+            }
+            case kF30FktFesMode: {
+                // Verified from BMW 320i F30 captura-f30-20261231-184408.log:
+                //   0x07 = ECO PRO, 0x03 = COMFORT, 0x04 = SPORT, 0x02/0x05/0x06 = SPORT+
+                if (n < 1) return false;
+                uint8_t mapped = (uint8_t)kDriveModeUnknown;
+                switch (p[0]) {
+                    case 0x07: mapped = (uint8_t)kDriveModeEcoPro; break;
+                    case 0x03: mapped = (uint8_t)kDriveModeComfort; break;
+                    case 0x04: mapped = (uint8_t)kDriveModeSport; break;
+                    case 0x02:
+                    case 0x05:
+                    case 0x06: mapped = (uint8_t)kDriveModeSportPlus; break;
+                    default: return false;
+                }
+                pkt_.driveMode = mapped;
                 return true;
             }
             case kF30FktAccelX: {

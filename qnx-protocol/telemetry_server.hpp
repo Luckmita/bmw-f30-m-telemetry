@@ -54,7 +54,10 @@ public:
           ramRows_(0),
           hasRemoteMode_(false),
           remoteDisplayMode_((uint8_t)kTelemetryOff),
-          remoteCockpitFocus_(false) {
+          remoteCockpitFocus_(false),
+          cooldownCompletedInPark_(false),
+          activePage_(0),
+          phasePreview_(0) {
         pthread_mutex_init(&lock_, NULL);
         memset(&peerAddr_, 0, sizeof(peerAddr_));
     }
@@ -153,25 +156,64 @@ public:
     }
 
     // Called from main.cpp when CDS driving.mode changes.
+    // Verified on BMW 320i F30 (2026-12-31): 2=COMFORT, 3=ECO PRO, 1/4=SPORT, 5=SPORT+, 6=DSC OFF, 7=ECO PRO.
     void setDriveMode(int cdsMode) {
         uint8_t mapped = (uint8_t)kDriveModeUnknown;
         switch (cdsMode) {
-            case 1: mapped = (uint8_t)kDriveModeComfort; break;
-            case 2: mapped = (uint8_t)kDriveModeSport; break;
-            case 3: mapped = (uint8_t)kDriveModeSportPlus; break;
-            case 4: mapped = (uint8_t)kDriveModeEcoPro; break;
-            case 5: mapped = (uint8_t)kDriveModeTractionDscOff; break;
+            case 1: mapped = (uint8_t)kDriveModeSport; break;
+            case 2: mapped = (uint8_t)kDriveModeComfort; break;
+            case 3: mapped = (uint8_t)kDriveModeEcoPro; break;
+            case 4: mapped = (uint8_t)kDriveModeSport; break;
+            case 5: mapped = (uint8_t)kDriveModeSportPlus; break;
+            case 6: mapped = (uint8_t)kDriveModeTractionDscOff; break;
+            case 7: mapped = (uint8_t)kDriveModeEcoPro; break;
             default: break;
         }
         if (mapped == (uint8_t)kDriveModeUnknown) return;
+        bool changed = false;
         pthread_mutex_lock(&lock_);
-        collector_.mutablePacket().driveMode = mapped;
+        if (collector_.mutablePacket().driveMode != mapped) {
+            collector_.mutablePacket().driveMode = mapped;
+            changed = true;
+        }
+        pthread_mutex_unlock(&lock_);
+        if (changed) {
+            printf("[Telemetry] CDS driveMode raw=%d -> mapped=%u (%s)\n",
+                   cdsMode, (unsigned)mapped, driveModeLabel(mapped));
+        }
+    }
+
+    // Thread-safe page/phase UI controls for Full-Screen Cockpit (pages 0..2, phasePreview 0=auto,1=warmup,2=cooldown,3=ready_off).
+    void setPage(uint8_t page) {
+        if (page > 2) return;
+        pthread_mutex_lock(&lock_);
+        activePage_ = page;
+        phasePreview_ = 0;
+        pthread_mutex_unlock(&lock_);
+    }
+
+    void cyclePage(int delta) {
+        pthread_mutex_lock(&lock_);
+        int p = (int)activePage_ + (delta >= 0 ? 1 : -1);
+        if (p < 0) p = 2;
+        if (p > 2) p = 0;
+        activePage_ = (uint8_t)p;
+        phasePreview_ = 0;
+        pthread_mutex_unlock(&lock_);
+        printf("[TelOsd] Cockpit page -> %d\n", p + 1);
+    }
+
+    void getOsdUiState(uint8_t& outPage, uint8_t& outPhasePreview, bool& outReadyOff) {
+        pthread_mutex_lock(&lock_);
+        outPage = activePage_;
+        outPhasePreview = phasePreview_;
+        outReadyOff = cooldownCompletedInPark_;
         pthread_mutex_unlock(&lock_);
     }
 
     // Called from main.cpp when gear is loaded from /dev/shmem/nbt-aad-gear or CDS ctl message.
     void setGear(int g) {
-        if (g < 1 || g > 11) return;
+        if (g < 1 || g > 12) return;
         pthread_mutex_lock(&lock_);
         NbtTelemetryPacket& p = collector_.mutablePacket();
         p.gearCode = (uint8_t)g;
@@ -285,6 +327,9 @@ private:
                 p.cockpitFocused = cmd.cockpitFocused ? 1 : 0;
                 remoteCockpitFocus_ = (cmd.cockpitFocused != 0);
                 hasRemoteMode_ = true;
+            } else if (cmd.cmdType == kTelCmdSetPage) {
+                activePage_ = (cmd.displayMode <= 2) ? cmd.displayMode : 0;
+                phasePreview_ = (cmd.cockpitFocused <= 3) ? cmd.cockpitFocused : 0;
             }
             pthread_mutex_unlock(&lock_);
 
@@ -318,11 +363,14 @@ private:
                 int sec = hardPullHeatScore_ / 2;
                 if (sec > 90) sec = 90;
                 cooldownRemainingSec_ = (sec >= 15) ? sec : 0;
+                cooldownCompletedInPark_ = false;
             } else if (cooldownRemainingSec_ > 0) {
                 --cooldownRemainingSec_;
+                if (cooldownRemainingSec_ == 0) cooldownCompletedInPark_ = true;
             }
         } else {
             cooldownRemainingSec_ = 0;
+            cooldownCompletedInPark_ = false;
         }
         p.turboCooldownSec = (uint8_t)(cooldownRemainingSec_ > 255 ? 255 : cooldownRemainingSec_);
         const bool flushNow = (inPark && !wasPark_ && ramRows_ > 10);
@@ -423,6 +471,9 @@ private:
     bool hasRemoteMode_;
     uint8_t remoteDisplayMode_;
     bool remoteCockpitFocus_;
+    bool cooldownCompletedInPark_;
+    uint8_t activePage_;
+    uint8_t phasePreview_;
 };
 
 } // namespace car

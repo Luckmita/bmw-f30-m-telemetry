@@ -70,6 +70,10 @@ object TelemetryRepository {
         activeBridge?.sendCockpitFocus(focused)
     }
 
+    fun setCockpitPage(page: Int, phasePreview: Int = 0) {
+        activeBridge?.sendPageAndPhase(page, phasePreview)
+    }
+
     fun snapshotLogs(): List<MergedLogRow> = synchronized(logLock) {
         logBuffer.toList()
     }

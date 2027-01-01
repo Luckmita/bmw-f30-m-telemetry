@@ -9,6 +9,7 @@ import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.media.MediaBrowserServiceCompat
+import com.bmw.f30telemetry.model.DisplayMode
 import com.bmw.f30telemetry.model.TelemetryRepository
 import com.bmw.f30telemetry.model.TelemetryState
 import kotlinx.coroutines.CoroutineScope
@@ -20,8 +21,8 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 /**
- * MediaBrowserServiceCompat para exibir o Card Coolwalk M Sport ao lado do Waze/Google Maps.
- * REGRA CRITICA: ZERO AudioFocus! Nunca solicita foco de audio nem toca silencio,
+ * MediaBrowserServiceCompat puro (<uses name="media" />, identico ao Spotify!).
+ * REGRA CRITICA: ZERO AudioFocus! Nunca solicita AudioManager.requestAudioFocus() nem toca AudioTrack,
  * preservando 100% da musica no Spotify / Deezer / YouTube Music / Radio FM da BMW.
  */
 class TelemetryMediaService : MediaBrowserServiceCompat() {
@@ -29,6 +30,13 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
     companion object {
         private const val ROOT_ID = "bmw_m_telemetry_root"
         private const val ITEM_LIVE_CARD = "bmw_m_live_card"
+        private const val ITEM_PAGE_1 = "bmw_m_page_1"
+        private const val ITEM_PAGE_2 = "bmw_m_page_2"
+        private const val ITEM_PAGE_3 = "bmw_m_page_3"
+        private const val ITEM_MODE_SPLIT = "bmw_m_mode_split"
+        private const val ITEM_MODE_PILL = "bmw_m_mode_pill"
+        private const val ITEM_MODE_FULL = "bmw_m_mode_full"
+        private const val ITEM_MODE_OFF = "bmw_m_mode_off"
         private const val ART_REFRESH_MS = 350L
     }
 
@@ -36,27 +44,60 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var lastArtPushMs = 0L
     private var artSerial = 0L
+    private var curPage = 0
 
     override fun onCreate() {
         super.onCreate()
         mediaSession = MediaSessionCompat(this, "BmwMTelemetrySession").apply {
             setCallback(object : MediaSessionCompat.Callback() {
                 override fun onPlay() {
-                    // Nao solicita AudioFocus; apenas alterna foco de telemetria
+                    // Zero AudioFocus: apenas atualiza o card dinamico Coolwalk
+                    publishState(TelemetryRepository.currentState(), forceArt = true)
+                }
+
+                override fun onPause() {
+                    publishState(TelemetryRepository.currentState(), forceArt = true)
+                }
+
+                override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
+                    when (mediaId) {
+                        ITEM_PAGE_1 -> {
+                            curPage = 0
+                            TelemetryRepository.setCockpitPage(0, 0)
+                            TelemetryRepository.setDisplayMode(DisplayMode.FULL_COCKPIT)
+                        }
+                        ITEM_PAGE_2 -> {
+                            curPage = 1
+                            TelemetryRepository.setCockpitPage(1, 0)
+                            TelemetryRepository.setDisplayMode(DisplayMode.FULL_COCKPIT)
+                        }
+                        ITEM_PAGE_3 -> {
+                            curPage = 2
+                            TelemetryRepository.setCockpitPage(2, 0)
+                            TelemetryRepository.setDisplayMode(DisplayMode.FULL_COCKPIT)
+                        }
+                        ITEM_MODE_SPLIT -> TelemetryRepository.setDisplayMode(DisplayMode.SPLIT_SCREEN)
+                        ITEM_MODE_PILL -> TelemetryRepository.setDisplayMode(DisplayMode.HUD_PILL)
+                        ITEM_MODE_FULL -> TelemetryRepository.setDisplayMode(DisplayMode.FULL_COCKPIT)
+                        ITEM_MODE_OFF -> TelemetryRepository.setDisplayMode(DisplayMode.OFF)
+                    }
                     publishState(TelemetryRepository.currentState(), forceArt = true)
                 }
 
                 override fun onSkipToNext() {
-                    TelemetryRepository.setCockpitFocus(true)
+                    curPage = (curPage + 1) % 3
+                    TelemetryRepository.setCockpitPage(curPage, 0)
                 }
 
                 override fun onSkipToPrevious() {
-                    TelemetryRepository.setCockpitFocus(false)
+                    curPage = (curPage + 2) % 3
+                    TelemetryRepository.setCockpitPage(curPage, 0)
                 }
             })
             isActive = true
         }
         sessionToken = mediaSession.sessionToken
+        publishState(TelemetryRepository.currentState(), forceArt = true)
 
         serviceScope.launch {
             TelemetryRepository.state.collectLatest { st ->
@@ -73,6 +114,7 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
 
         val artUri = Uri.parse("content://${packageName}.art/card/$serial.png")
         grantUriPermission("com.google.android.projection.gearhead", artUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        grantUriPermission("com.google.android.gms", artUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
         val title = String.format(Locale.US, "%d cv  ·  %d Nm  ·  %s", st.powerCv, st.torqueNm, st.gearLabel)
         val oilStr = st.oilTempC?.let { String.format(Locale.US, "Oleo %d C", it) } ?: "Oleo --"
@@ -91,10 +133,12 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
         val pbState = PlaybackStateCompat.Builder()
             .setActions(
                 PlaybackStateCompat.ACTION_PLAY or
+                    PlaybackStateCompat.ACTION_PAUSE or
+                    PlaybackStateCompat.ACTION_PLAY_FROM_MEDIA_ID or
                     PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                     PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS
             )
-            .setState(PlaybackStateCompat.STATE_PAUSED, 0L, 0f)
+            .setState(PlaybackStateCompat.STATE_PLAYING, 0L, 1f)
             .build()
         mediaSession.setPlaybackState(pbState)
     }
@@ -103,13 +147,27 @@ class TelemetryMediaService : MediaBrowserServiceCompat() {
         return BrowserRoot(ROOT_ID, null)
     }
 
-    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
+    private fun item(id: String, title: String, subtitle: String): MediaBrowserCompat.MediaItem {
         val desc = MediaDescriptionCompat.Builder()
-            .setMediaId(ITEM_LIVE_CARD)
-            .setTitle("///M Telemetry · F30 N20")
-            .setSubtitle("Potencia, Torque, Oleo e Modo de Conducao (ZERO AudioFocus)")
+            .setMediaId(id)
+            .setTitle(title)
+            .setSubtitle(subtitle)
             .build()
-        result.sendResult(mutableListOf(MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)))
+        return MediaBrowserCompat.MediaItem(desc, MediaBrowserCompat.MediaItem.FLAG_PLAYABLE)
+    }
+
+    override fun onLoadChildren(parentId: String, result: Result<MutableList<MediaBrowserCompat.MediaItem>>) {
+        val items = mutableListOf(
+            item(ITEM_LIVE_CARD, "///M Telemetry · Card Ao Vivo", "Potencia, Torque, Oleo e Modo (ZERO AudioFocus)"),
+            item(ITEM_PAGE_1, "Cockpit · 1 Performance", "RPM, Marcha, Potencia, Torque e Boost"),
+            item(ITEM_PAGE_2, "Cockpit · 2 Chassi & Motor", "Pneus, G-Meter, Tanque e Bateria"),
+            item(ITEM_PAGE_3, "Cockpit · 3 Diagnostico N20", "Saude, Alertas e Picos da Sessao"),
+            item(ITEM_MODE_PILL, "Modo Pilula HUD", "Barra compacta no canto superior direito"),
+            item(ITEM_MODE_SPLIT, "Modo Split-Screen (244x480)", "Lateral direita dedicada"),
+            item(ITEM_MODE_FULL, "Modo Tela Cheia", "Cockpit M opaco 100%"),
+            item(ITEM_MODE_OFF, "Ocultar Overlay BMW", "Limpar Surface 1285")
+        )
+        result.sendResult(items)
     }
 
     override fun onDestroy() {

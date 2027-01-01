@@ -85,7 +85,8 @@ enum TelemetryCmdType {
     kTelCmdSetDisplayMode  = 1,
     kTelCmdSetZbeGains     = 2,
     kTelCmdPing            = 3,
-    kTelCmdSetCockpitFocus = 4
+    kTelCmdSetCockpitFocus = 4,
+    kTelCmdSetPage         = 5
 };
 
 #pragma pack(push, 1)
@@ -161,22 +162,23 @@ inline const char* driveModeLabel(uint8_t mode) {
     }
 }
 
-// Formats ZF8 gearCode (car/vehicle.hpp: 1=N, 2=R, 3=P, 4..11=forward 1..8) with driveMode prefix.
-// Note: F30 shifter-left S/M override will be refined after verifying frame 0x228 on the car.
+// Formats ZF8 gearCode (car/vehicle.hpp & real F30 0x228 capture: 1=N, 2=R, 3=P, 4=D, 5..12=forward 1..8)
+// with driveMode prefix.
 inline const char* gearLabel(uint8_t gearCode, uint8_t driveMode) {
     const bool sport = (driveMode == kDriveModeSport || driveMode == kDriveModeSportPlus);
     switch (gearCode) {
         case 1:  return "N";
         case 2:  return "R";
         case 3:  return "P";
-        case 4:  return sport ? "S1" : "D1";
-        case 5:  return sport ? "S2" : "D2";
-        case 6:  return sport ? "S3" : "D3";
-        case 7:  return sport ? "S4" : "D4";
-        case 8:  return sport ? "S5" : "D5";
-        case 9:  return sport ? "S6" : "D6";
-        case 10: return sport ? "S7" : "D7";
-        case 11: return sport ? "S8" : "D8";
+        case 4:  return "D";
+        case 5:  return sport ? "S1" : "D1";
+        case 6:  return sport ? "S2" : "D2";
+        case 7:  return sport ? "S3" : "D3";
+        case 8:  return sport ? "S4" : "D4";
+        case 9:  return sport ? "S5" : "D5";
+        case 10: return sport ? "S6" : "D6";
+        case 11: return sport ? "S7" : "D7";
+        case 12: return sport ? "S8" : "D8";
         default: return "--";
     }
 }
@@ -237,8 +239,9 @@ inline void updateOilThermalFlags(NbtTelemetryPacket& p) {
 
 inline bool isValidTelemetryCmd(const NbtTelemetryCmd& cmd) {
     if (cmd.magic != (uint32_t)kTelemetryMagic || cmd.version != (uint8_t)kTelemetryVersion) return false;
-    if (cmd.cmdType < kTelCmdSetDisplayMode || cmd.cmdType > kTelCmdSetCockpitFocus) return false;
+    if (cmd.cmdType < kTelCmdSetDisplayMode || cmd.cmdType > kTelCmdSetPage) return false;
     if (cmd.cmdType == kTelCmdSetDisplayMode && cmd.displayMode > kTelemetryIdriveSplit) return false;
+    if (cmd.cmdType == kTelCmdSetPage && (cmd.displayMode > 2 || cmd.cockpitFocused > 3)) return false;
     return true;
 }
 

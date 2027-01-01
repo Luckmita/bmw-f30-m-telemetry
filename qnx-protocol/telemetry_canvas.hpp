@@ -3,7 +3,7 @@
 #ifndef NBT_TELEMETRY_CANVAS_HPP
 #define NBT_TELEMETRY_CANVAS_HPP
 
-// Pure C++98 software rasterizer for BMW F30 (N20) M Telemetry overlays on QNX Surface 1285.
+// Pure C++98 OEM software rasterizer for BMW F30 (N20) M Telemetry overlays on QNX Surface 1285.
 // Free of QNX headers and heap allocation so it is host-testable (tests/test_telemetry_canvas.cpp).
 //
 // LayerManager surface allocation (never collides with existing surfaces):
@@ -13,7 +13,7 @@
 //   1282 - Android Auto (NBT_AA_SURFACE default)
 //   1283 - Favourites live strip
 //   1284 - UsbOfferOsd ("switch to USB?" popup)
-//   1285 - TelemetryOsd (this renderer: Split-Screen, iDrive Split, HUD Pill, Full Cockpit)
+//   1285 - TelemetryOsd (this renderer: Split-Screen, iDrive Split, HUD Pill, Full Cockpit 3 pages + phases)
 
 #include "car/telemetry_protocol.hpp"
 
@@ -37,10 +37,10 @@ inline uint32_t telRgba(int r, int g, int b, int a) {
 inline uint32_t telDimColor(uint32_t c, bool night) {
     if (!night) return c;
     const uint32_t a = c & 0xFF000000u;
-    const uint32_t r = ((c & 0x000000FFu) * 184u) >> 8;
+    const uint32_t r = (((c >> 16) & 0x000000FFu) * 184u) >> 8;
     const uint32_t g = (((c >> 8) & 0x000000FFu) * 184u) >> 8;
-    const uint32_t b = (((c >> 16) & 0x000000FFu) * 184u) >> 8;
-    return a | (b << 16) | (g << 8) | r;
+    const uint32_t b = ((c & 0x000000FFu) * 184u) >> 8;
+    return a | (r << 16) | (g << 8) | b;
 }
 
 struct TelemetryCanvas {
@@ -58,18 +58,25 @@ enum TelemetryThermalPhase {
 };
 
 // Pure thermal phase resolver calibrated for BMW 320i F30 (N20B20 + ZF8).
-inline TelemetryThermalPhase computeThermalPhase(const nbt::car::NbtTelemetryPacket& p) {
-    // Reverse (R) always takes absolute priority (no thermal overlay over camera/PDC).
+// Reverse (R) always takes absolute priority (no thermal overlay over camera/PDC).
+inline TelemetryThermalPhase computeThermalPhase(const nbt::car::NbtTelemetryPacket& p,
+                                                 bool readyOff = false,
+                                                 uint8_t phasePreview = 0) {
     if ((p.flags & nbt::car::kTelFlagGearValid) != 0 && p.gearCode == 2u) {
         return kTelPhaseActive;
     }
-    // Park (P) with engine running and active turbo cooldown countdown.
+    if (phasePreview == 1u) return kTelPhaseWarmup;
+    if (phasePreview == 2u) return kTelPhaseCooldown;
+    if (phasePreview == 3u) return kTelPhaseReadyOff;
+
     if ((p.flags & nbt::car::kTelFlagGearValid) != 0 && p.gearCode == 3u &&
         (p.flags & nbt::car::kTelFlagRpmValid) != 0 && p.rpm >= 400u &&
         p.turboCooldownSec > 0u) {
         return kTelPhaseCooldown;
     }
-    // Cold oil warmup guard (< 75.0 C).
+    if ((p.flags & nbt::car::kTelFlagGearValid) != 0 && p.gearCode == 3u && readyOff) {
+        return kTelPhaseReadyOff;
+    }
     if ((p.flags & nbt::car::kTelFlagOilValid) != 0 &&
         p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone &&
         p.oilTempTenthsC < 750) {
@@ -78,9 +85,13 @@ inline TelemetryThermalPhase computeThermalPhase(const nbt::car::NbtTelemetryPac
     return kTelPhaseActive;
 }
 
-// Tracks live Peak Hold (3.5 s hold + smooth decay) and N20 Stock F30 scale defaults.
+// Tracks live Peak Hold (3.5 s hold + smooth decay) AND 1.8 s lift-off hold + smooth glide-down
+// for displayed Power (cv) and Torque (Nm) numbers and segmented bars (raw CSV stays 100% unmodified).
 struct TelemetryPeakTracker {
-    enum { kHoldMs = 3500 };
+    enum {
+        kHoldMs     = 3500, // peak marker hold before decay
+        kLiftHoldMs = 1800  // hold displayed cv/Nm after throttle lift-off before gliding to 0
+    };
 
     int maxPowerCv;
     int maxTorqueNm;
@@ -92,6 +103,14 @@ struct TelemetryPeakTracker {
     uint32_t peakTorqueAtMs;
     int peakRpm;
     uint32_t peakRpmAtMs;
+
+    int dispPowerCv;
+    int dispTorqueNm;
+    uint32_t powerDropAtMs;
+    uint32_t torqueDropAtMs;
+    uint32_t lastUpdateMs;
+    bool powerDropping;
+    bool torqueDropping;
 
     int peakOilC;
     bool hasPeakOil;
@@ -108,6 +127,13 @@ struct TelemetryPeakTracker {
           peakTorqueAtMs(0),
           peakRpm(0),
           peakRpmAtMs(0),
+          dispPowerCv(0),
+          dispTorqueNm(0),
+          powerDropAtMs(0),
+          torqueDropAtMs(0),
+          lastUpdateMs(0),
+          powerDropping(false),
+          torqueDropping(false),
           peakOilC(0),
           hasPeakOil(false),
           peakCoolantC(0),
@@ -120,18 +146,60 @@ struct TelemetryPeakTracker {
         peakTorqueAtMs = 0;
         peakRpm = 0;
         peakRpmAtMs = 0;
+        dispPowerCv = 0;
+        dispTorqueNm = 0;
+        powerDropAtMs = 0;
+        torqueDropAtMs = 0;
+        lastUpdateMs = 0;
+        powerDropping = false;
+        torqueDropping = false;
         peakOilC = 0;
         hasPeakOil = false;
         peakCoolantC = 0;
         hasPeakCoolant = false;
     }
 
+    static void updateSmoothValue(int raw, int maxVal, uint32_t nowMs, uint32_t dtMs,
+                                  int& disp, bool& dropping, uint32_t& dropAtMs) {
+        if (raw >= disp) {
+            disp = raw;
+            dropping = false;
+            return;
+        }
+        if (!dropping) {
+            dropping = true;
+            dropAtMs = nowMs;
+            return;
+        }
+        if ((uint32_t)(nowMs - dropAtMs) < (uint32_t)kLiftHoldMs) {
+            return; // hold value steady after lift-off
+        }
+        int step = ((disp - raw) * (int)dtMs) / 320;
+        int minStep = (maxVal * (int)dtMs) / 1400;
+        if (minStep < 1) minStep = 1;
+        if (step < minStep) step = minStep;
+        disp -= step;
+        if (disp <= raw) {
+            disp = raw;
+            dropping = false;
+        }
+    }
+
     void update(const nbt::car::NbtTelemetryPacket& p, uint32_t nowMs) {
+        uint32_t dtMs = (lastUpdateMs != 0u) ? (uint32_t)(nowMs - lastUpdateMs) : 50u;
+        if (dtMs < 1u) dtMs = 1u;
+        if (dtMs > 250u) dtMs = 250u;
+        lastUpdateMs = nowMs;
+
         const int cv = (p.flags & nbt::car::kTelFlagPowerValid) != 0
             ? (int)nbt::car::kwTenthsToCv(p.powerKwTenths) : 0;
         const int nm = (p.flags & nbt::car::kTelFlagTorqueValid) != 0 && p.torqueNmTenths > 0
             ? (int)((p.torqueNmTenths + 5) / 10) : 0;
         const int rpm = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
+
+        // Display lift-off hold (1.8 s) + smooth glide downward
+        updateSmoothValue(cv, maxPowerCv, nowMs, dtMs, dispPowerCv, powerDropping, powerDropAtMs);
+        updateSmoothValue(nm, maxTorqueNm, nowMs, dtMs, dispTorqueNm, torqueDropping, torqueDropAtMs);
 
         if (cv >= peakPowerCv) {
             peakPowerCv = cv;
@@ -212,11 +280,16 @@ void telemetryClear(TelemetryCanvas& cv);
 
 // Paints the requested display mode on cv (clears everything outside the active region to transparent).
 // aaActive=true keeps the left 72 px AA rail transparent in kTelemetryFullCockpit.
+// page: 0=Performance, 1=Chassi & Motor, 2=Diagnostico N20.
+// phasePreview: 0=auto, 1=warmup, 2=cooldown, 3=ready_off.
 void telemetryPaint(TelemetryCanvas& cv,
                     const nbt::car::NbtTelemetryPacket& pkt,
                     const TelemetryPeakTracker& peaks,
                     uint8_t mode,
-                    bool aaActive);
+                    bool aaActive,
+                    uint8_t page = 0,
+                    uint8_t phasePreview = 0,
+                    bool readyOff = false);
 
 } // namespace nbt
 

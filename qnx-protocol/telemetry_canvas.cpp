@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Required Notice: Copyright (c) 2026 nanaisu - NBT-AAD (https://github.com/Sq00ky/Supra-iDrive6-Android-Auto)
 #include "telemetry_canvas.hpp"
+#include "telemetry_font_aa.hpp"
 
 #include <math.h>
 #include <stdio.h>
@@ -10,35 +11,38 @@ namespace nbt {
 
 namespace {
 
-// Palette helper struct (dimmed automatically when kTelFlagNightMode is active).
+// 100% opaque backgrounds on Full Cockpit, AA Split, and iDrive Split (ZERO bleed-through of Waze/iDrive).
+// Translucent panelAlpha (0xE6) is used ONLY on the floating HUD Pill.
 struct Palette {
-    uint32_t bgBase;
-    uint32_t panel;
-    uint32_t panelAlpha;
-    uint32_t border;
-    uint32_t borderBlue;
-    uint32_t textPrimary;
-    uint32_t textLabel;
-    uint32_t textMuted;
-    uint32_t mLightBlue;
-    uint32_t mMidBlue;
-    uint32_t mDarkBlue;
-    uint32_t mBlueSoft;
-    uint32_t mRed;
-    uint32_t iceWhite;
-    uint32_t pureWhite;
-    uint32_t segOff;
-    uint32_t segRedOff;
-    uint32_t oilCold;
-    uint32_t oilIdeal;
-    uint32_t oilAmber;
-    uint32_t oilHot;
+    uint32_t bgBase;      // #0B0D10 alpha 0xFF
+    uint32_t panel;       // #10141A alpha 0xFF
+    uint32_t card;        // #12161B alpha 0xFF
+    uint32_t panelAlpha;  // #12161B alpha 0xE6 (HUD Pill only)
+    uint32_t border;      // #1E252E
+    uint32_t borderBlue;  // #355A8A
+    uint32_t textPrimary; // #E6EDF3
+    uint32_t textLabel;   // #D3E4F2
+    uint32_t textMuted;   // #8B98A5
+    uint32_t mLightBlue;  // #008AC9
+    uint32_t mMidBlue;    // #1D63B8
+    uint32_t mDarkBlue;   // #003D78
+    uint32_t mBlueSoft;   // #5B8EC9
+    uint32_t mRed;        // #E22718
+    uint32_t iceWhite;    // #D8E2EC
+    uint32_t pureWhite;   // #FFFFFF
+    uint32_t segOff;      // #252D38
+    uint32_t segRedOff;   // #4A1C22
+    uint32_t oilCold;     // #38BDF8
+    uint32_t oilIdeal;    // #22C55E
+    uint32_t oilAmber;    // #FF5A00
+    uint32_t oilHot;      // #EF4444
 };
 
 Palette makePalette(bool night) {
     Palette p;
-    p.bgBase      = telDimColor(telRgba(0x0B, 0x0D, 0x10, 0xF5), night);
-    p.panel       = telDimColor(telRgba(0x12, 0x16, 0x1B, 0xF2), night);
+    p.bgBase      = telDimColor(telRgba(0x0B, 0x0D, 0x10, 0xFF), night);
+    p.panel       = telDimColor(telRgba(0x10, 0x14, 0x1A, 0xFF), night);
+    p.card        = telDimColor(telRgba(0x12, 0x16, 0x1B, 0xFF), night);
     p.panelAlpha  = telDimColor(telRgba(0x12, 0x16, 0x1B, 0xE6), night);
     p.border      = telDimColor(telRgba(0x1E, 0x25, 0x2E, 0xFF), night);
     p.borderBlue  = telDimColor(telRgba(0x35, 0x5A, 0x8A, 0xFF), night);
@@ -65,6 +69,23 @@ inline int clampInt(int v, int lo, int hi) {
     if (v < lo) return lo;
     if (v > hi) return hi;
     return v;
+}
+
+// Straight-alpha blend matching telRgba (0xAARRGGBB).
+inline uint32_t blendOver(uint32_t top, uint32_t bottom) {
+    const uint32_t ta = (top >> 24) & 0xFFu;
+    if (ta == 0u) return bottom;
+    if (ta == 255u) return top;
+    const uint32_t ba = (bottom >> 24) & 0xFFu;
+    const uint32_t inv = 255u - ta;
+    const uint32_t oa = ta + (ba * inv) / 255u;
+    if (oa == 0u) return 0u;
+    const uint32_t tr = (top >> 16) & 0xFFu, tg = (top >> 8) & 0xFFu, tb = top & 0xFFu;
+    const uint32_t br = (bottom >> 16) & 0xFFu, bg = (bottom >> 8) & 0xFFu, bb = bottom & 0xFFu;
+    const uint32_t r = (tr * ta + (br * ba * inv) / 255u) / oa;
+    const uint32_t g = (tg * ta + (bg * ba * inv) / 255u) / oa;
+    const uint32_t b = (tb * ta + (bb * ba * inv) / 255u) / oa;
+    return (oa << 24) | (r << 16) | (g << 8) | b;
 }
 
 inline void putPixel(TelemetryCanvas& cv, int x, int y, uint32_t c) {
@@ -110,7 +131,6 @@ void strokeRect(TelemetryCanvas& cv, int x0, int y0, int x1, int y1, int thick, 
     fillRect(cv, x1 - thick, y0, x1, y1, c);
 }
 
-// Draws a parallelogram leaning right at top by skewPx (-14 deg Motorsport slant).
 void slantedQuad(TelemetryCanvas& cv, int xLeft, int topY, int w, int h, int skewPx, uint32_t c) {
     if (w <= 0 || h <= 0) return;
     const int denom = (h > 1) ? (h - 1) : 1;
@@ -127,7 +147,6 @@ void slantedQuad(TelemetryCanvas& cv, int xLeft, int topY, int w, int h, int ske
     }
 }
 
-// Draws a solid filled circle.
 void fillCircle(TelemetryCanvas& cv, int cx, int cy, int r, uint32_t c) {
     const int r2 = r * r;
     for (int dy = -r; dy <= r; ++dy) {
@@ -139,7 +158,6 @@ void fillCircle(TelemetryCanvas& cv, int cx, int cy, int r, uint32_t c) {
     }
 }
 
-// Draws a thin circle outline (1-2 px).
 void strokeCircle(TelemetryCanvas& cv, int cx, int cy, int r, uint32_t c) {
     const int rOuter2 = r * r;
     const int rInner2 = (r - 1) * (r - 1);
@@ -153,95 +171,76 @@ void strokeCircle(TelemetryCanvas& cv, int cx, int cy, int r, uint32_t c) {
     }
 }
 
-// Compact 5x7 monochrome bitmap font (bit 4 = leftmost pixel).
-struct Glyph5x7 {
-    char ch;
-    uint8_t rows[7];
-};
-
-const Glyph5x7 kFont[] = {
-    { ' ', { 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 } },
-    { '0', { 0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E } },
-    { '1', { 0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E } },
-    { '2', { 0x0E, 0x11, 0x01, 0x06, 0x08, 0x10, 0x1F } },
-    { '3', { 0x1E, 0x01, 0x01, 0x0E, 0x01, 0x01, 0x1E } },
-    { '4', { 0x02, 0x06, 0x0A, 0x12, 0x1F, 0x02, 0x02 } },
-    { '5', { 0x1F, 0x10, 0x1E, 0x01, 0x01, 0x11, 0x0E } },
-    { '6', { 0x06, 0x08, 0x10, 0x1E, 0x11, 0x11, 0x0E } },
-    { '7', { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x08, 0x08 } },
-    { '8', { 0x0E, 0x11, 0x11, 0x0E, 0x11, 0x11, 0x0E } },
-    { '9', { 0x0E, 0x11, 0x11, 0x0F, 0x01, 0x02, 0x0C } },
-    { 'A', { 0x0E, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 } },
-    { 'B', { 0x1E, 0x11, 0x11, 0x1E, 0x11, 0x11, 0x1E } },
-    { 'C', { 0x0E, 0x11, 0x10, 0x10, 0x10, 0x11, 0x0E } },
-    { 'D', { 0x1C, 0x12, 0x11, 0x11, 0x11, 0x12, 0x1C } },
-    { 'E', { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x1F } },
-    { 'F', { 0x1F, 0x10, 0x10, 0x1E, 0x10, 0x10, 0x10 } },
-    { 'G', { 0x0E, 0x11, 0x10, 0x17, 0x11, 0x11, 0x0F } },
-    { 'H', { 0x11, 0x11, 0x11, 0x1F, 0x11, 0x11, 0x11 } },
-    { 'I', { 0x0E, 0x04, 0x04, 0x04, 0x04, 0x04, 0x0E } },
-    { 'J', { 0x07, 0x02, 0x02, 0x02, 0x12, 0x12, 0x0C } },
-    { 'K', { 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 } },
-    { 'L', { 0x10, 0x10, 0x10, 0x10, 0x10, 0x10, 0x1F } },
-    { 'M', { 0x11, 0x1B, 0x15, 0x15, 0x11, 0x11, 0x11 } },
-    { 'N', { 0x11, 0x19, 0x15, 0x13, 0x11, 0x11, 0x11 } },
-    { 'O', { 0x0E, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E } },
-    { 'P', { 0x1E, 0x11, 0x11, 0x1E, 0x10, 0x10, 0x10 } },
-    { 'Q', { 0x0E, 0x11, 0x11, 0x11, 0x15, 0x12, 0x0D } },
-    { 'R', { 0x1E, 0x11, 0x11, 0x1E, 0x14, 0x12, 0x11 } },
-    { 'S', { 0x0F, 0x10, 0x10, 0x0E, 0x01, 0x01, 0x1E } },
-    { 'T', { 0x1F, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 } },
-    { 'U', { 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x0E } },
-    { 'V', { 0x11, 0x11, 0x11, 0x11, 0x11, 0x0A, 0x04 } },
-    { 'W', { 0x11, 0x11, 0x11, 0x15, 0x15, 0x1B, 0x11 } },
-    { 'X', { 0x11, 0x11, 0x0A, 0x04, 0x0A, 0x11, 0x11 } },
-    { 'Y', { 0x11, 0x11, 0x0A, 0x04, 0x04, 0x04, 0x04 } },
-    { 'Z', { 0x1F, 0x01, 0x02, 0x04, 0x08, 0x10, 0x1F } },
-    { '.', { 0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C } },
-    { '-', { 0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00 } },
-    { '+', { 0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00 } },
-    { '/', { 0x01, 0x02, 0x02, 0x04, 0x08, 0x08, 0x10 } },
-    { ':', { 0x00, 0x0C, 0x0C, 0x00, 0x0C, 0x0C, 0x00 } },
-    { '%', { 0x19, 0x19, 0x02, 0x04, 0x08, 0x13, 0x13 } },
-    { '*', { 0x06, 0x09, 0x09, 0x06, 0x00, 0x00, 0x00 } }, // degree symbol
-    { '|', { 0x04, 0x04, 0x04, 0x04, 0x04, 0x04, 0x04 } }
-};
-
-const Glyph5x7* findGlyph(char c) {
-    if (c >= 'a' && c <= 'z') c = (char)(c - 'a' + 'A');
-    const size_t n = sizeof(kFont) / sizeof(kFont[0]);
-    for (size_t i = 0; i < n; ++i) {
-        if (kFont[i].ch == c) return &kFont[i];
+void fillLine(TelemetryCanvas& cv, int x0, int y0, int x1, int y1, int thick, uint32_t c) {
+    const int dx = x1 - x0;
+    const int dy = y1 - y0;
+    const int steps = (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy)
+        ? (dx < 0 ? -dx : dx) : (dy < 0 ? -dy : dy);
+    if (steps <= 0) {
+        fillCircle(cv, x0, y0, thick / 2, c);
+        return;
     }
-    return &kFont[0];
+    for (int i = 0; i <= steps; ++i) {
+        const int px = x0 + (dx * i) / steps;
+        const int py = y0 + (dy * i) / steps;
+        if (thick <= 1) putPixel(cv, px, py, c);
+        else fillRect(cv, px - thick / 2, py - thick / 2, px + (thick + 1) / 2, py + (thick + 1) / 2, c);
+    }
 }
 
-int textWidth(const char* s, int scale) {
-    if (!s || !*s || scale < 1) return 0;
-    const int len = (int)strlen(s);
-    return len * 6 * scale - scale;
-}
+// --- Anti-aliased 8-bit Segoe UI Font Rendering ---
 
-void drawText(TelemetryCanvas& cv, int x, int y, const char* s, int scale, uint32_t color) {
-    if (!s || scale < 1) return;
-    int cx = x;
+int measureTextAA(const TelFont& font, const char* s) {
+    if (!s || !*s) return 0;
+    int w = 0;
     while (*s) {
-        const Glyph5x7* g = findGlyph(*s++);
-        for (int row = 0; row < 7; ++row) {
-            const uint8_t bits = g->rows[row];
-            for (int col = 0; col < 5; ++col) {
-                if (bits & (1u << (4 - col))) {
-                    fillRect(cv, cx + col * scale, y + row * scale,
-                             cx + (col + 1) * scale, y + (row + 1) * scale, color);
+        unsigned char ch = (unsigned char)*s++;
+        if (ch < 32 || ch > 126) ch = ' ';
+        w += font.glyphs[ch - 32].adv;
+    }
+    return w;
+}
+
+// yTop is the approximate top of the line box (matches ascent cleanly).
+void drawTextAA(TelemetryCanvas& cv, const TelFont& font, int x, int yTop, const char* s, uint32_t color) {
+    if (!s) return;
+    int penX = x;
+    const int baseY = yTop + (int)font.ascent;
+    const uint32_t baseA = (color >> 24) & 0xFFu;
+    const uint32_t rgb = color & 0x00FFFFFFu;
+    while (*s) {
+        unsigned char ch = (unsigned char)*s++;
+        if (ch < 32 || ch > 126) ch = ' ';
+        const TelGlyph& g = font.glyphs[ch - 32];
+        if (g.w > 0 && g.h > 0) {
+            const unsigned char* src = kTelFontData + g.off;
+            const int gx0 = penX + (int)g.xoff;
+            const int gy0 = baseY + (int)g.yoff;
+            for (int row = 0; row < (int)g.h; ++row) {
+                const int py = gy0 + row;
+                if (py < 0 || py >= cv.h) continue;
+                uint32_t* dstRow = cv.px + (size_t)py * cv.stride;
+                const unsigned char* aRow = src + (size_t)row * g.w;
+                for (int col = 0; col < (int)g.w; ++col) {
+                    const uint32_t cov = aRow[col];
+                    if (cov == 0u) continue;
+                    const int px = gx0 + col;
+                    if (px < 0 || px >= cv.w) continue;
+                    const uint32_t a = (baseA * cov) / 255u;
+                    dstRow[px] = blendOver((a << 24) | rgb, dstRow[px]);
                 }
             }
         }
-        cx += 6 * scale;
+        penX += g.adv;
     }
 }
 
-void drawTextRight(TelemetryCanvas& cv, int rightX, int y, const char* s, int scale, uint32_t color) {
-    drawText(cv, rightX - textWidth(s, scale), y, s, scale, color);
+void drawTextRightAA(TelemetryCanvas& cv, const TelFont& font, int rightX, int yTop, const char* s, uint32_t color) {
+    drawTextAA(cv, font, rightX - measureTextAA(font, s), yTop, s, color);
+}
+
+void drawTextCenterAA(TelemetryCanvas& cv, const TelFont& font, int centerX, int yTop, const char* s, uint32_t color) {
+    drawTextAA(cv, font, centerX - measureTextAA(font, s) / 2, yTop, s, color);
 }
 
 void drawMLogoStripes(TelemetryCanvas& cv, int x, int y, int stripeW, int stripeH,
@@ -261,7 +260,7 @@ void drawTopStripe(TelemetryCanvas& cv, int x0, int x1, int y, int h, const Pale
     fillRect(cv, x0 + w2, y, x1, y + h, pal.mRed);
 }
 
-// Draws slanted M Tricolore segmented bar with Ice White start, pure white active tip, and peak hold marker.
+// Slanted M Tricolore segmented bar with Ice White start, pure white active tip, and peak marker.
 void drawSegmentedBar(TelemetryCanvas& cv, int x0, int y0, int totalW, int barH,
                       int segCount, int gap, int skew,
                       int val, int peakVal, int maxVal,
@@ -301,6 +300,57 @@ void drawSegmentedBar(TelemetryCanvas& cv, int x0, int y0, int totalW, int barH,
     }
 }
 
+void drawThermalBar(TelemetryCanvas& cv, int x0, int y0, int totalW, int barH,
+                    int segCount, int gap, int skew,
+                    int val, int maxVal, bool isWarmupOil,
+                    const Palette& pal) {
+    if (segCount < 2 || maxVal <= 0) return;
+    const int avail = totalW - skew - gap * (segCount - 1);
+    const int segW = avail / segCount;
+    if (segW < 2) return;
+    int activeIdx = (val > 0) ? ((val * segCount) / maxVal - 1) : -1;
+    if (val > 0 && activeIdx < 0) activeIdx = 0;
+    if (activeIdx >= segCount) activeIdx = segCount - 1;
+    const int redIdx = (segCount * 82) / 100;
+    for (int i = 0; i < segCount; ++i) {
+        const int sx = x0 + i * (segW + gap);
+        const int pct = (i * 100) / (segCount - 1);
+        uint32_t col;
+        if (i == activeIdx && val > 0) col = pal.pureWhite;
+        else if (i < activeIdx && val > 0) {
+            if (isWarmupOil) {
+                col = (pct < 45) ? pal.oilCold : ((pct < 80) ? pal.iceWhite : pal.oilIdeal);
+            } else {
+                col = (pct < 78) ? pal.oilIdeal : ((pct < 90) ? pal.oilAmber : pal.oilHot);
+            }
+        } else if (i >= redIdx) col = pal.segRedOff;
+        else col = pal.segOff;
+        slantedQuad(cv, sx, y0, segW, barH, skew, col);
+    }
+}
+
+// 270-degree segmented radial gauge matching BMW OEM Performance style.
+void drawRadialGauge(TelemetryCanvas& cv, int cx, int cy, int radius, int segs,
+                     int fracPct, uint32_t activeCol, uint32_t tipCol,
+                     const Palette& pal) {
+    if (segs < 4) return;
+    const int clamped = clampInt(fracPct, 0, 100);
+    const int active = (clamped * segs + 50) / 100;
+    const double pi = 3.14159265358979;
+    for (int i = 0; i < segs; ++i) {
+        const double deg = 135.0 + (270.0 * i) / (double)(segs - 1);
+        const double rad = deg * pi / 180.0;
+        const int x0 = cx + (int)(cos(rad) * (radius - 10));
+        const int y0 = cy + (int)(sin(rad) * (radius - 10));
+        const int x1 = cx + (int)(cos(rad) * (radius + 2));
+        const int y1 = cy + (int)(sin(rad) * (radius + 2));
+        uint32_t col = pal.segOff;
+        if (i == active - 1 && active > 0) col = tipCol;
+        else if (i < active) col = activeCol;
+        fillLine(cv, x0, y0, x1, y1, 5, col);
+    }
+}
+
 uint32_t oilColor(const nbt::car::NbtTelemetryPacket& p, const Palette& pal) {
     if ((p.flags & nbt::car::kTelFlagOilValid) == 0 ||
         p.oilTempTenthsC == (int16_t)nbt::car::kTelemetryTempNone) {
@@ -334,7 +384,7 @@ uint32_t coolantColor(const nbt::car::NbtTelemetryPacket& p, const Palette& pal)
     }
     const int c = p.coolantTempTenthsC / 10;
     if (c < 75) return pal.oilCold;
-    if (c <= 108) return pal.oilIdeal; // N20 mapped thermostat runs 104-108 C in COMFORT/ECO
+    if (c <= 108) return pal.oilIdeal; // N20 mapped thermostat: 104-108 C in COMFORT/ECO
     if (c <= 116) return pal.oilAmber;
     return pal.oilHot;
 }
@@ -342,27 +392,27 @@ uint32_t coolantColor(const nbt::car::NbtTelemetryPacket& p, const Palette& pal)
 void drawDriveModeBar(TelemetryCanvas& cv, int x, int y, int w, int h,
                       uint8_t mode, const Palette& pal) {
     uint32_t borderCol = pal.border;
-    uint32_t seg0 = pal.border, seg1 = pal.border, seg2 = pal.border;
+    uint32_t seg0 = pal.segOff, seg1 = pal.segOff, seg2 = pal.segOff;
     const char* name = "--";
     const char* sub = "STANDBY";
     bool tripleBlade = false;
     uint32_t bladeCol = pal.border;
 
     if (mode == nbt::car::kDriveModeEcoPro) {
-        name = "ECO PRO"; sub = "EFF";
+        name = "ECO PRO"; sub = "EFFICIENCY";
         borderCol = pal.mLightBlue; bladeCol = pal.mLightBlue;
         seg0 = pal.mLightBlue;
     } else if (mode == nbt::car::kDriveModeComfort) {
-        name = "COMFORT"; sub = "BAL";
+        name = "COMFORT"; sub = "BALANCED";
         borderCol = pal.borderBlue; bladeCol = pal.mBlueSoft;
         seg0 = pal.mBlueSoft; seg1 = pal.mDarkBlue;
     } else if (mode == nbt::car::kDriveModeSport) {
-        name = "SPORT"; sub = "DYN";
+        name = "SPORT"; sub = "DYNAMIC";
         borderCol = pal.mRed; bladeCol = pal.mRed;
         seg0 = pal.mRed; seg1 = pal.mRed; seg2 = pal.mRed;
     } else if (mode == nbt::car::kDriveModeSportPlus || mode == nbt::car::kDriveModeTractionDscOff) {
         name = (mode == nbt::car::kDriveModeTractionDscOff) ? "DSC OFF" : "SPORT+";
-        sub = "MDM";
+        sub = "DSC MDM";
         borderCol = pal.mRed; tripleBlade = true;
         seg0 = pal.mLightBlue; seg1 = pal.mDarkBlue; seg2 = pal.mRed;
     }
@@ -377,20 +427,20 @@ void drawDriveModeBar(TelemetryCanvas& cv, int x, int y, int w, int h,
     }
     strokeRect(cv, x, y, x + w, y + h, 1, borderCol);
 
-    const int nameScale = (h >= 34) ? 2 : 1;
-    const int textY = y + (h - 7 * nameScale) / 2;
-    drawText(cv, x + 16, textY, name, nameScale, pal.textPrimary);
+    const TelFont& nf = (h >= 34) ? kTelFont16 : kTelFont13;
+    const int ty = y + (h - (int)nf.lineH) / 2;
+    drawTextAA(cv, nf, x + 15, ty, name, pal.textPrimary);
     if (w >= 260) {
-        const int subX = x + 22 + textWidth(name, nameScale);
-        drawText(cv, subX, y + (h - 7) / 2 + 1, sub, 1, pal.textMuted);
+        const int sxSub = x + 24 + measureTextAA(nf, name);
+        drawTextAA(cv, kTelFont13, sxSub, y + (h - (int)kTelFont13.lineH) / 2, sub, pal.textMuted);
     }
 
-    const int segH = (h >= 34) ? 18 : 12;
+    const int segH = (h >= 34) ? 18 : 14;
     const int segW = (h >= 34) ? 7 : 5;
     const int segGap = 4;
     const int segSkew = 4;
     const int segTop = y + (h - segH) / 2;
-    int sx = x + w - 12 - (3 * segW + 2 * segGap + segSkew);
+    const int sx = x + w - 12 - (3 * segW + 2 * segGap + segSkew);
     slantedQuad(cv, sx, segTop, segW, segH, segSkew, seg0);
     slantedQuad(cv, sx + segW + segGap, segTop, segW, segH, segSkew, seg1);
     slantedQuad(cv, sx + 2 * (segW + segGap), segTop, segW, segH, segSkew, seg2);
@@ -405,123 +455,221 @@ void drawGMeter2D(TelemetryCanvas& cv, int cx, int cy, int radius,
     fillRect(cv, cx, cy - radius + 2, cx + 1, cy + radius - 2, pal.border);
 
     int gLat = 0, gLon = 0;
-    bool valid = (p.flags & nbt::car::kTelFlagGForceValid) != 0 &&
-                 p.gLatMilli != (int16_t)nbt::car::kTelemetryGForceNone &&
-                 p.gLonMilli != (int16_t)nbt::car::kTelemetryGForceNone;
+    const bool valid = (p.flags & nbt::car::kTelFlagGForceValid) != 0 &&
+                       p.gLatMilli != (int16_t)nbt::car::kTelemetryGForceNone &&
+                       p.gLonMilli != (int16_t)nbt::car::kTelemetryGForceNone;
     if (valid) {
         gLat = clampInt((int)p.gLatMilli, -1200, 1200);
         gLon = clampInt((int)p.gLonMilli, -1200, 1200);
     }
     const int dx = (gLat * (radius - 8)) / 1200;
     const int dy = (-gLon * (radius - 8)) / 1200;
-    fillCircle(cv, cx + dx, cy + dy, 6, valid ? pal.mRed : pal.textMuted);
-    drawText(cv, cx - 22, cy + radius + 8, "G-METER", 1, pal.textMuted);
+    fillCircle(cv, cx + dx, cy + dy, 7, pal.pureWhite);
+    fillCircle(cv, cx + dx, cy + dy, 5, valid ? pal.mRed : pal.textMuted);
 }
 
-void drawCooldownRing(TelemetryCanvas& cv, int cx, int cy, int radius,
-                      uint8_t secLeft, const Palette& pal) {
-    const int segs = 24;
-    const int active = clampInt((int)((secLeft * segs + 59) / 60), 0, segs);
-    const double startDeg = 135.0;
-    const double spanDeg = 270.0;
-    const double pi = 3.14159265358979;
-    for (int i = 0; i < segs; ++i) {
-        const double deg = startDeg + (spanDeg * i) / (double)(segs - 1);
-        const double rad = deg * pi / 180.0;
-        const int px = cx + (int)(cos(rad) * radius);
-        const int py = cy + (int)(sin(rad) * radius);
-        uint32_t col = (i < active) ? pal.oilAmber : pal.segOff;
-        fillCircle(cv, px, py, 4, col);
+void drawCooldownView(TelemetryCanvas& cv, int x0, int w, int colTop, int colH,
+                      const nbt::car::NbtTelemetryPacket& p, bool isReady, const Palette& pal) {
+    roundRect(cv, x0 + 24, colTop, x0 + w - 24, colTop + colH, 4, pal.card);
+    strokeRect(cv, x0 + 24, colTop, x0 + w - 24, colTop + colH, 1, isReady ? pal.oilIdeal : pal.oilAmber);
+
+    const int cx = x0 + 24 + (w - 48) / 4;
+    const int cy = colTop + colH / 2 + 4;
+    const uint32_t ringCol = isReady ? pal.oilIdeal : pal.oilAmber;
+    const int pct = isReady ? 100 : clampInt((int)(((60 - (int)p.turboCooldownSec) * 100) / 60), 5, 100);
+    drawRadialGauge(cv, cx, cy, 86, 28, pct, ringCol, pal.pureWhite, pal);
+
+    char buf[32];
+    if (isReady) {
+        drawTextCenterAA(cv, kTelFont34, cx, cy - 26, "OK", pal.oilIdeal);
+        drawTextCenterAA(cv, kTelFont13, cx, cy + 16, "LIBERADO", pal.oilIdeal);
+    } else {
+        snprintf(buf, sizeof(buf), "%us", (unsigned)p.turboCooldownSec);
+        drawTextCenterAA(cv, kTelFont52, cx, cy - 34, buf, pal.textPrimary);
+        drawTextCenterAA(cv, kTelFont13, cx, cy + 28, "AGUARDAR EM P", pal.oilAmber);
     }
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%uS", (unsigned)secLeft);
-    drawText(cv, cx - textWidth(buf, 3) / 2, cy - 10, buf, 3, pal.textPrimary);
-    drawText(cv, cx - textWidth("COOL-DOWN", 1) / 2, cy + 20, "COOL-DOWN", 1, pal.oilAmber);
+
+    const int rx = x0 + w / 2 + 8;
+    const int rw = w / 2 - 52;
+    drawTextAA(cv, kTelFont22, rx, colTop + 34,
+               isReady ? "OK PARA DESLIGAR O MOTOR" : "COOL-DOWN DA TURBINA TD04L",
+               isReady ? pal.oilIdeal : pal.textPrimary);
+    drawTextAA(cv, kTelFont16, rx, colTop + 72,
+               isReady ? "Turbina estabilizada. Pode desligar com seguranca."
+                       : "Mantenha em marcha lenta (P) para resfriar o eixo.",
+               pal.textLabel);
+
+    const int cyCard = colTop + 122;
+    const int cw = (rw - 24) / 3;
+    // Oil card
+    roundRect(cv, rx, cyCard, rx + cw, cyCard + 96, 4, pal.bgBase);
+    strokeRect(cv, rx, cyCard, rx + cw, cyCard + 96, 1, pal.border);
+    drawTextAA(cv, kTelFont13, rx + 14, cyCard + 12, "OLEO N20", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone)
+        snprintf(buf, sizeof(buf), "%d*C", (int)(p.oilTempTenthsC / 10));
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont34, rx + 14, cyCard + 38, buf, oilColor(p, pal));
+
+    // Coolant card
+    const int c2 = rx + cw + 12;
+    roundRect(cv, c2, cyCard, c2 + cw, cyCard + 96, 4, pal.bgBase);
+    strokeRect(cv, c2, cyCard, c2 + cw, cyCard + 96, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c2 + 14, cyCard + 12, "AGUA N20", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone)
+        snprintf(buf, sizeof(buf), "%d*C", (int)(p.coolantTempTenthsC / 10));
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont34, c2 + 14, cyCard + 38, buf, coolantColor(p, pal));
+
+    // RPM card
+    const int c3 = c2 + cw + 12;
+    roundRect(cv, c3, cyCard, c3 + cw, cyCard + 96, 4, pal.bgBase);
+    strokeRect(cv, c3, cyCard, c3 + cw, cyCard + 96, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c3 + 14, cyCard + 12, "MARCHA LENTA", pal.textMuted);
+    snprintf(buf, sizeof(buf), "%u", (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (unsigned)p.rpm : 0u);
+    drawTextAA(cv, kTelFont34, c3 + 14, cyCard + 38, buf, pal.textPrimary);
+
+    drawTextAA(cv, kTelFont13, rx, colTop + colH - 36, "Gire o knob ou engate D/R para voltar imediatamente.", pal.textMuted);
 }
 
-// Mode 2: 244 x 480 right sidebar (left 0..1035 remains 100% transparent).
+void drawWarmupView(TelemetryCanvas& cv, int x0, int w, int colTop, int colH,
+                    const nbt::car::NbtTelemetryPacket& p, const Palette& pal) {
+    roundRect(cv, x0 + 24, colTop, x0 + w - 24, colTop + colH, 4, pal.card);
+    strokeRect(cv, x0 + 24, colTop, x0 + w - 24, colTop + colH, 1, pal.oilCold);
+
+    const bool oilValid = (p.flags & nbt::car::kTelFlagOilValid) != 0 &&
+                          p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone;
+    const int oilC = oilValid ? (int)(p.oilTempTenthsC / 10) : 48;
+    const int rpmLimit = (oilC < 55) ? 3000 : 3500;
+    const int rpmVal = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
+    char buf[64];
+
+    drawTextAA(cv, kTelFont22, x0 + 50, colTop + 26, "AQUECENDO MOTOR N20", pal.oilCold);
+    snprintf(buf, sizeof(buf), "LIMITE RECOMENDADO: %d RPM", rpmLimit);
+    drawTextRightAA(cv, kTelFont16, x0 + w - 50, colTop + 30, buf, pal.textLabel);
+
+    // Oil temp big + 26-seg bar (30..85 C)
+    drawTextAA(cv, kTelFont13, x0 + 50, colTop + 82, "TEMPERATURA DO OLEO (META: 75*C)", pal.textMuted);
+    if (oilValid) snprintf(buf, sizeof(buf), "%d*C", oilC);
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont52, x0 + 50, colTop + 102, buf, pal.oilCold);
+    drawThermalBar(cv, x0 + 50, colTop + 174, w - 100, 26, 26, 4, 7,
+                   clampInt(oilC - 30, 0, 55), 55, true, pal);
+    drawTextAA(cv, kTelFont13, x0 + 50, colTop + 208, "30*C", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont13, x0 + w / 2, colTop + 208, "55*C", pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, x0 + w - 50, colTop + 208, "85*C", pal.oilIdeal);
+
+    // RPM protection bar
+    drawTextAA(cv, kTelFont13, x0 + 50, colTop + 252, "PROTECAO DE GIRO (OLEO FRIO)", pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d RPM", rpmVal);
+    drawTextRightAA(cv, kTelFont16, x0 + w - 50, colTop + 248, buf, rpmVal > rpmLimit ? pal.oilHot : pal.textPrimary);
+    drawSegmentedBar(cv, x0 + 50, colTop + 278, w - 100, 18, 26, 4, 6, rpmVal, rpmLimit, 5000, pal);
+
+    drawTextAA(cv, kTelFont13, x0 + 50, colTop + colH - 34,
+               "Evite carga alta ate atingir 75*C  |  Gire o knob para pular.", pal.textMuted);
+}
+
+// Compute simple deterministic N20 health score (0..100) from live packet + session peaks.
+int computeLiveHealthScore(const nbt::car::NbtTelemetryPacket& p, const TelemetryPeakTracker& peaks) {
+    int score = 100;
+    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+        const int c = p.oilTempTenthsC / 10;
+        if (c >= 128) score -= 22;
+        else if (c >= 122) score -= 8;
+    }
+    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+        const int c = p.coolantTempTenthsC / 10;
+        if (c >= 118) score -= 25;
+        else if (c >= 112) score -= 8;
+    }
+    if (peaks.hasPeakOil && peaks.peakOilC >= 128) score -= 6;
+    if (peaks.hasPeakCoolant && peaks.peakCoolantC >= 118) score -= 6;
+    if (score < 0) score = 0;
+    if (score > 100) score = 100;
+    return score;
+}
+
+// Mode 2: 244 x 480 dedicated right sidebar (ZERO clipped text!).
 void paintSplitScreen(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p,
                       const TelemetryPeakTracker& peaks, const Palette& pal) {
     const int pw = 244;
     const int x0 = cv.w - pw;
     if (x0 < 0) return;
+
     fillRect(cv, x0, 0, cv.w, cv.h, pal.panel);
     fillRect(cv, x0, 0, x0 + 1, cv.h, pal.border);
     drawTopStripe(cv, x0, cv.w, 0, 6, pal);
 
-    // Header: ///M + TELEMETRY
-    drawMLogoStripes(cv, x0 + 14, 18, 6, 22, 3, 6, pal);
-    drawText(cv, x0 + 48, 22, "M TELEMETRY", 2, pal.textPrimary);
-    drawTextRight(cv, cv.w - 14, 44, "F30 N20", 1, pal.textMuted);
+    // Header fits neatly inside 244 px
+    drawMLogoStripes(cv, x0 + 12, 18, 6, 20, 3, 5, pal);
+    drawTextAA(cv, kTelFont16, x0 + 44, 17, "M TELEMETRY", pal.textPrimary);
+    drawTextRightAA(cv, cv.w - 12, 42, "F30 N20", kTelFont13, pal.textMuted);
 
     // Drive mode bar below logo
-    drawDriveModeBar(cv, x0 + 12, 60, pw - 24, 34, p.driveMode, pal);
+    drawDriveModeBar(cv, x0 + 12, 62, pw - 24, 34, p.driveMode, pal);
 
-    const int cvVal = (p.flags & nbt::car::kTelFlagPowerValid) != 0 ? (int)nbt::car::kwTenthsToCv(p.powerKwTenths) : 0;
-    const int nmVal = (p.flags & nbt::car::kTelFlagTorqueValid) != 0 && p.torqueNmTenths > 0 ? (int)((p.torqueNmTenths + 5) / 10) : 0;
+    const int cvVal = peaks.dispPowerCv;
+    const int nmVal = peaks.dispTorqueNm;
+    const int rpmVal = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
     char buf[32];
 
     // Power block
-    drawText(cv, x0 + 14, 110, "POTENCIA", 1, pal.textMuted);
+    drawTextAA(cv, kTelFont13, x0 + 12, 110, "POTENCIA", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d", peaks.peakPowerCv);
-    drawTextRight(cv, cv.w - 14, 110, buf, 1, pal.textMuted);
+    drawTextRightAA(cv, cv.w - 12, 110, buf, kTelFont13, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", cvVal);
-    drawText(cv, x0 + 14, 128, buf, 4, pal.textPrimary);
-    drawText(cv, x0 + 18 + textWidth(buf, 4), 144, "CV", 2, pal.textLabel);
-    drawSegmentedBar(cv, x0 + 14, 170, pw - 28, 18, 18, 3, 5, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
+    drawTextAA(cv, x0 + 12, 128, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 18 + measureTextAA(kTelFont34, buf), 144, "cv", pal.textLabel);
+    drawSegmentedBar(cv, x0 + 12, 176, pw - 24, 18, 18, 3, 5, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
 
     // Torque block
-    drawText(cv, x0 + 14, 206, "TORQUE", 1, pal.textMuted);
+    drawTextAA(cv, kTelFont13, x0 + 12, 208, "TORQUE", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d", peaks.peakTorqueNm);
-    drawTextRight(cv, cv.w - 14, 206, buf, 1, pal.textMuted);
+    drawTextRightAA(cv, cv.w - 12, 208, buf, kTelFont13, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", nmVal);
-    drawText(cv, x0 + 14, 224, buf, 4, pal.textPrimary);
-    drawText(cv, x0 + 18 + textWidth(buf, 4), 240, "NM", 2, pal.textLabel);
-    drawSegmentedBar(cv, x0 + 14, 266, pw - 28, 18, 18, 3, 5, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
+    drawTextAA(cv, x0 + 12, 226, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 18 + measureTextAA(kTelFont34, buf), 242, "Nm", pal.textLabel);
+    drawSegmentedBar(cv, x0 + 12, 274, pw - 24, 18, 18, 3, 5, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
 
     // RPM & gear mini strip
-    const int rpmVal = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
-    roundRect(cv, x0 + 12, 304, cv.w - 12, 368, 4, pal.bgBase);
-    strokeRect(cv, x0 + 12, 304, cv.w - 12, 368, 1, pal.border);
+    roundRect(cv, x0 + 12, 308, cv.w - 12, 376, 4, pal.bgBase);
+    strokeRect(cv, x0 + 12, 308, cv.w - 12, 376, 1, pal.border);
     snprintf(buf, sizeof(buf), "%d", rpmVal);
-    drawText(cv, x0 + 22, 314, buf, 2, pal.textPrimary);
-    drawText(cv, x0 + 22, 332, "RPM", 1, pal.textMuted);
+    drawTextAA(cv, kTelFont22, x0 + 20, 316, buf, pal.textPrimary);
+    drawTextAA(cv, kTelFont13, x0 + 20, 340, "RPM", pal.textMuted);
     const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
         ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawTextRight(cv, cv.w - 22, 314, gear, 3, pal.mLightBlue);
-    drawSegmentedBar(cv, x0 + 20, 348, pw - 40, 10, 20, 2, 3, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
+    drawTextRightAA(cv, cv.w - 20, 316, gear, kTelFont22, pal.mLightBlue);
+    drawSegmentedBar(cv, x0 + 20, 358, pw - 40, 10, 18, 2, 3, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
 
-    // Footer cells: Oil & Coolant
-    const int cellY = 384;
-    const int cellH = 80;
-    const int cellW = (pw - 32) / 2;
+    // Footer cells: Oil & Coolant (compact, zero clipping)
+    const int cellY = 390;
+    const int cellH = 74;
+    const int cellW = (pw - 30) / 2;
+
     roundRect(cv, x0 + 12, cellY, x0 + 12 + cellW, cellY + cellH, 4, pal.bgBase);
     strokeRect(cv, x0 + 12, cellY, x0 + 12 + cellW, cellY + cellH, 1, pal.border);
-    drawText(cv, x0 + 20, cellY + 10, "OLEO", 1, pal.textMuted);
-    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+    drawTextAA(cv, kTelFont13, x0 + 18, cellY + 8, "OLEO", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone)
         snprintf(buf, sizeof(buf), "%d*C", (int)(p.oilTempTenthsC / 10));
-    } else {
-        snprintf(buf, sizeof(buf), "--*C");
-    }
-    drawText(cv, x0 + 20, cellY + 30, buf, 2, oilColor(p, pal));
-    drawText(cv, x0 + 20, cellY + 56, oilTag(p), 1, oilColor(p, pal));
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont22, x0 + 18, cellY + 26, buf, oilColor(p, pal));
+    drawTextAA(cv, kTelFont13, x0 + 18, cellY + 52, oilTag(p), oilColor(p, pal));
 
-    const int cx2 = x0 + 20 + cellW;
+    const int cx2 = x0 + 18 + cellW;
     roundRect(cv, cx2, cellY, cx2 + cellW, cellY + cellH, 4, pal.bgBase);
     strokeRect(cv, cx2, cellY, cx2 + cellW, cellY + cellH, 1, pal.border);
-    drawText(cv, cx2 + 8, cellY + 10, "AGUA", 1, pal.textMuted);
-    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+    drawTextAA(cv, kTelFont13, cx2 + 8, cellY + 8, "AGUA", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone)
         snprintf(buf, sizeof(buf), "%d*C", (int)(p.coolantTempTenthsC / 10));
-    } else {
-        snprintf(buf, sizeof(buf), "--*C");
-    }
-    drawText(cv, cx2 + 8, cellY + 30, buf, 2, coolantColor(p, pal));
-    drawText(cv, cx2 + 8, cellY + 56, "N20", 1, pal.textMuted);
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont22, cx2 + 8, cellY + 26, buf, coolantColor(p, pal));
+    drawTextAA(cv, kTelFont13, cx2 + 8, cellY + 52, "N20", pal.textMuted);
 }
 
-// Mode 5: 444 x 426 right native iDrive 6 split window (left 0..835 and top 0..53 remain 100% transparent).
+// Mode 5: 444 x 426 right native iDrive 6 split window (left 0..835 and top 0..53 remain transparent).
 void paintIdriveSplit(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p,
-                      const TelemetryPeakTracker& peaks, const Palette& pal) {
+                      const TelemetryPeakTracker& peaks, uint8_t phasePreview,
+                      bool readyOff, const Palette& pal) {
     const int pw = 444;
     const int ph = 426;
     const int x0 = cv.w - pw;
@@ -532,88 +680,98 @@ void paintIdriveSplit(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
     strokeRect(cv, x0, y0, cv.w, cv.h, 1, pal.border);
     drawTopStripe(cv, x0, cv.w, y0, 6, pal);
 
-    drawMLogoStripes(cv, x0 + 18, y0 + 18, 8, 26, 4, 7, pal);
-    drawText(cv, x0 + 62, y0 + 22, "M TELEMETRY", 2, pal.textPrimary);
-    drawTextRight(cv, cv.w - 18, y0 + 26, "F30 N20", 1, pal.textMuted);
+    drawMLogoStripes(cv, x0 + 18, y0 + 18, 8, 24, 4, 7, pal);
+    drawTextAA(cv, kTelFont22, x0 + 62, y0 + 16, "M TELEMETRY", pal.textPrimary);
+    drawTextRightAA(cv, cv.w - 18, y0 + 22, "F30 N20", kTelFont13, pal.textMuted);
 
-    drawDriveModeBar(cv, x0 + 18, y0 + 56, pw - 36, 38, p.driveMode, pal);
+    drawDriveModeBar(cv, x0 + 18, y0 + 54, pw - 36, 38, p.driveMode, pal);
 
-    const TelemetryThermalPhase phase = computeThermalPhase(p);
-    if (phase == kTelPhaseCooldown) {
-        drawCooldownRing(cv, x0 + pw / 2, y0 + 240, 82, p.turboCooldownSec, pal);
+    const TelemetryThermalPhase phase = computeThermalPhase(p, readyOff, phasePreview);
+    if (phase == kTelPhaseCooldown || phase == kTelPhaseReadyOff) {
+        const bool isReady = (phase == kTelPhaseReadyOff);
+        const int cx = x0 + pw / 2;
+        const int cy = y0 + 236;
+        const uint32_t col = isReady ? pal.oilIdeal : pal.oilAmber;
+        const int pct = isReady ? 100 : clampInt((int)(((60 - (int)p.turboCooldownSec) * 100) / 60), 5, 100);
+        drawRadialGauge(cv, cx, cy, 78, 26, pct, col, pal.pureWhite, pal);
+        char cbuf[32];
+        if (isReady) {
+            drawTextCenterAA(cv, kTelFont34, cx, cy - 22, "OK", pal.oilIdeal);
+            drawTextCenterAA(cv, kTelFont16, cx, cy + 92, "OK PARA DESLIGAR", pal.oilIdeal);
+        } else {
+            snprintf(cbuf, sizeof(cbuf), "%us", (unsigned)p.turboCooldownSec);
+            drawTextCenterAA(cv, kTelFont34, cx, cy - 22, cbuf, pal.textPrimary);
+            drawTextCenterAA(cv, kTelFont16, cx, cy + 92, "COOL-DOWN TURBINA", pal.oilAmber);
+        }
         return;
     }
 
-    const int cvVal = (p.flags & nbt::car::kTelFlagPowerValid) != 0 ? (int)nbt::car::kwTenthsToCv(p.powerKwTenths) : 0;
-    const int nmVal = (p.flags & nbt::car::kTelFlagTorqueValid) != 0 && p.torqueNmTenths > 0 ? (int)((p.torqueNmTenths + 5) / 10) : 0;
+    const int cvVal = peaks.dispPowerCv;
+    const int nmVal = peaks.dispTorqueNm;
     const int rpmVal = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
     char buf[32];
 
     // Power
-    drawText(cv, x0 + 20, y0 + 112, "POTENCIA", 1, pal.textMuted);
+    drawTextAA(cv, kTelFont13, x0 + 20, y0 + 108, "POTENCIA", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d CV", peaks.peakPowerCv);
-    drawTextRight(cv, cv.w - 20, y0 + 112, buf, 1, pal.textMuted);
+    drawTextRightAA(cv, cv.w - 20, y0 + 108, buf, kTelFont13, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", cvVal);
-    drawText(cv, x0 + 20, y0 + 128, buf, 4, pal.textPrimary);
-    drawText(cv, x0 + 28 + textWidth(buf, 4), y0 + 144, "CV", 2, pal.textLabel);
+    drawTextAA(cv, x0 + 20, y0 + 124, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 28 + measureTextAA(kTelFont34, buf), y0 + 140, "cv", pal.textLabel);
     drawSegmentedBar(cv, x0 + 20, y0 + 170, pw - 40, 20, 24, 3, 6, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
 
     // Torque
-    drawText(cv, x0 + 20, y0 + 208, "TORQUE", 1, pal.textMuted);
+    drawTextAA(cv, kTelFont13, x0 + 20, y0 + 204, "TORQUE", pal.textMuted);
     snprintf(buf, sizeof(buf), "PK %d NM", peaks.peakTorqueNm);
-    drawTextRight(cv, cv.w - 20, y0 + 208, buf, 1, pal.textMuted);
+    drawTextRightAA(cv, cv.w - 20, y0 + 204, buf, kTelFont13, pal.textMuted);
     snprintf(buf, sizeof(buf), "%d", nmVal);
-    drawText(cv, x0 + 20, y0 + 224, buf, 4, pal.textPrimary);
-    drawText(cv, x0 + 28 + textWidth(buf, 4), y0 + 240, "NM", 2, pal.textLabel);
+    drawTextAA(cv, x0 + 20, y0 + 220, buf, kTelFont34, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 28 + measureTextAA(kTelFont34, buf), y0 + 236, "Nm", pal.textLabel);
     drawSegmentedBar(cv, x0 + 20, y0 + 266, pw - 40, 20, 24, 3, 6, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
 
     // RPM strip
     snprintf(buf, sizeof(buf), "%d RPM", rpmVal);
-    drawText(cv, x0 + 20, y0 + 304, buf, 2, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 20, y0 + 300, buf, pal.textPrimary);
     const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
         ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawTextRight(cv, cv.w - 20, y0 + 304, gear, 2, pal.mLightBlue);
+    drawTextRightAA(cv, cv.w - 20, y0 + 298, gear, kTelFont22, pal.mLightBlue);
     drawSegmentedBar(cv, x0 + 20, y0 + 328, pw - 40, 14, 28, 2, 4, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
 
     // Footer: Oil / Coolant / Speed
-    const int fy = y0 + 356;
-    const int fh = 54;
+    const int fy = y0 + 354;
+    const int fh = 58;
     const int fw = (pw - 52) / 3;
     roundRect(cv, x0 + 18, fy, x0 + 18 + fw, fy + fh, 4, pal.bgBase);
     strokeRect(cv, x0 + 18, fy, x0 + 18 + fw, fy + fh, 1, pal.border);
-    drawText(cv, x0 + 26, fy + 8, "OLEO", 1, pal.textMuted);
-    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+    drawTextAA(cv, kTelFont13, x0 + 26, fy + 6, "OLEO", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone)
         snprintf(buf, sizeof(buf), "%d*C", (int)(p.oilTempTenthsC / 10));
-    } else {
-        snprintf(buf, sizeof(buf), "--*C");
-    }
-    drawText(cv, x0 + 26, fy + 26, buf, 2, oilColor(p, pal));
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont22, x0 + 26, fy + 24, buf, oilColor(p, pal));
 
     const int x2 = x0 + 26 + fw;
     roundRect(cv, x2, fy, x2 + fw, fy + fh, 4, pal.bgBase);
     strokeRect(cv, x2, fy, x2 + fw, fy + fh, 1, pal.border);
-    drawText(cv, x2 + 8, fy + 8, "AGUA", 1, pal.textMuted);
-    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+    drawTextAA(cv, kTelFont13, x2 + 8, fy + 6, "AGUA", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone)
         snprintf(buf, sizeof(buf), "%d*C", (int)(p.coolantTempTenthsC / 10));
-    } else {
-        snprintf(buf, sizeof(buf), "--*C");
-    }
-    drawText(cv, x2 + 8, fy + 26, buf, 2, coolantColor(p, pal));
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont22, x2 + 8, fy + 24, buf, coolantColor(p, pal));
 
     const int x3 = x2 + 8 + fw;
     roundRect(cv, x3, fy, x3 + fw, fy + fh, 4, pal.bgBase);
     strokeRect(cv, x3, fy, x3 + fw, fy + fh, 1, pal.border);
-    drawText(cv, x3 + 8, fy + 8, "KM/H", 1, pal.textMuted);
-    if ((p.flags & nbt::car::kTelFlagSpeedValid) != 0) {
+    drawTextAA(cv, kTelFont13, x3 + 8, fy + 6, "KM/H", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagSpeedValid) != 0)
         snprintf(buf, sizeof(buf), "%d", (int)(p.speedKmhTenths / 10));
-    } else {
-        snprintf(buf, sizeof(buf), "--");
-    }
-    drawText(cv, x3 + 8, fy + 26, buf, 2, pal.textPrimary);
+    else snprintf(buf, sizeof(buf), "--");
+    drawTextAA(cv, kTelFont22, x3 + 8, fy + 24, buf, pal.textPrimary);
 }
 
 // Mode 3: 470 x 54 floating HUD pill at x = cv.w - 486, y = 16 (strictly inside [794..1263] x [16..69]).
-void paintHudPill(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p, const Palette& pal) {
+void paintHudPill(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p,
+                  const TelemetryPeakTracker& peaks, uint8_t phasePreview,
+                  bool readyOff, const Palette& pal) {
     const int pw = 470;
     const int ph = 54;
     const int x0 = cv.w - 486;
@@ -622,138 +780,374 @@ void paintHudPill(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p, co
 
     roundRect(cv, x0, y0, x0 + pw, y0 + ph, 4, pal.panelAlpha);
     strokeRect(cv, x0, y0, x0 + pw, y0 + ph, 1, pal.borderBlue);
-    // Keep M stripes strictly inside the pill rectangle.
     fillRect(cv, x0 + 2, y0 + 2, x0 + 5, y0 + ph - 2, pal.mLightBlue);
     fillRect(cv, x0 + 5, y0 + 2, x0 + 8, y0 + ph - 2, pal.mDarkBlue);
     fillRect(cv, x0 + 8, y0 + 2, x0 + 11, y0 + ph - 2, pal.mRed);
 
-    const int cvVal = (p.flags & nbt::car::kTelFlagPowerValid) != 0 ? (int)nbt::car::kwTenthsToCv(p.powerKwTenths) : 0;
-    const int nmVal = (p.flags & nbt::car::kTelFlagTorqueValid) != 0 && p.torqueNmTenths > 0 ? (int)((p.torqueNmTenths + 5) / 10) : 0;
-    const char* modeLbl = nbt::car::driveModeLabel(p.driveMode);
+    const TelemetryThermalPhase phase = computeThermalPhase(p, readyOff, phasePreview);
     char buf[64];
-    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
-        snprintf(buf, sizeof(buf), "%3dCV | %3dNM | %d*C", cvVal, nmVal, (int)(p.oilTempTenthsC / 10));
-    } else {
-        snprintf(buf, sizeof(buf), "%3dCV | %3dNM | --*C", cvVal, nmVal);
+    if (phase == kTelPhaseCooldown) {
+        snprintf(buf, sizeof(buf), "COOL-DOWN %us  |  Mantenha em P", (unsigned)p.turboCooldownSec);
+        drawTextAA(cv, kTelFont16, x0 + 22, y0 + 16, buf, pal.oilAmber);
+        return;
     }
-    drawText(cv, x0 + 22, y0 + 20, buf, 2, pal.textPrimary);
-    drawTextRight(cv, x0 + pw - 16, y0 + 22, modeLbl, 1, pal.mLightBlue);
+    if (phase == kTelPhaseReadyOff) {
+        drawTextAA(cv, kTelFont16, x0 + 22, y0 + 16, "OK PARA DESLIGAR O MOTOR", pal.oilIdeal);
+        return;
+    }
+
+    const int cvVal = peaks.dispPowerCv;
+    const int nmVal = peaks.dispTorqueNm;
+    const char* modeLbl = nbt::car::driveModeLabel(p.driveMode);
+    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+        snprintf(buf, sizeof(buf), "%d cv  |  %d Nm  |  %d*C", cvVal, nmVal, (int)(p.oilTempTenthsC / 10));
+    } else {
+        snprintf(buf, sizeof(buf), "%d cv  |  %d Nm  |  --*C", cvVal, nmVal);
+    }
+    drawTextAA(cv, kTelFont22, x0 + 22, y0 + 14, buf, pal.textPrimary);
+    drawTextRightAA(cv, kTelFont13, x0 + pw - 16, y0 + 19, modeLbl, pal.mLightBlue);
 }
 
-// Mode 4: Full-screen M Performance Cockpit (1280x480 native, or 1208x480 leaving left 72 px AA rail clear).
+// Cockpit Page 0: PERFORMANCE (matches docs/assets/screen-1-performance.png)
+void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int colH,
+                            const nbt::car::NbtTelemetryPacket& p,
+                            const TelemetryPeakTracker& peaks, const Palette& pal) {
+    char buf[32];
+    const int rpmVal = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
+    const int spdVal = (p.flags & nbt::car::kTelFlagSpeedValid) != 0 ? (int)(p.speedKmhTenths / 10) : 0;
+    const int cvVal  = peaks.dispPowerCv;
+    const int nmVal  = peaks.dispTorqueNm;
+
+    // Top RPM band (full width)
+    const int topY = colTop;
+    const int topH = 122;
+    roundRect(cv, x0 + 24, topY, x0 + w - 24, topY + topH, 4, pal.card);
+    strokeRect(cv, x0 + 24, topY, x0 + w - 24, topY + topH, 1, pal.border);
+
+    snprintf(buf, sizeof(buf), "%d", rpmVal);
+    drawTextAA(cv, kTelFont52, x0 + 44, topY + 6, buf, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 52 + measureTextAA(kTelFont52, buf), topY + 26, "RPM", pal.textMuted);
+
+    const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
+        ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
+    drawTextCenterAA(cv, kTelFont52, x0 + w / 2, topY + 6, gear,
+                     (p.driveMode == nbt::car::kDriveModeSport || p.driveMode == nbt::car::kDriveModeSportPlus)
+                         ? pal.mRed : pal.mLightBlue);
+    drawTextCenterAA(cv, kTelFont13, x0 + w / 2, topY + 60, "ZF8", pal.textMuted);
+
+    snprintf(buf, sizeof(buf), "%d", spdVal);
+    drawTextRightAA(cv, kTelFont52, x0 + w - 102, topY + 6, buf, pal.textPrimary);
+    drawTextRightAA(cv, kTelFont16, x0 + w - 44, topY + 26, "km/h", pal.textMuted);
+    drawSegmentedBar(cv, x0 + 44, topY + 78, w - 88, 22, 36, 4, 7, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
+    drawTextAA(cv, kTelFont13, x0 + 44, topY + 103, "0", pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, x0 + w - 44, topY + 103, "7 x1000", pal.mRed);
+
+    // Lower row: Left = Power + Torque, Right = Boost Radial + Oil/Coolant
+    const int botY = topY + topH + 14;
+    const int botH = colH - topH - 14;
+    const int leftW = (w - 62) * 58 / 100;
+    const int rightX = x0 + 38 + leftW;
+    const int rightW = (w - 62) - leftW;
+
+    // Power + Torque Card
+    roundRect(cv, x0 + 24, botY, x0 + 24 + leftW, botY + botH, 4, pal.card);
+    strokeRect(cv, x0 + 24, botY, x0 + 24 + leftW, botY + botH, 1, pal.border);
+
+    drawTextAA(cv, kTelFont13, x0 + 42, botY + 14, "POTENCIA", pal.textMuted);
+    snprintf(buf, sizeof(buf), "pk %d cv", peaks.peakPowerCv);
+    drawTextRightAA(cv, kTelFont13, x0 + 6 + leftW, botY + 14, buf, pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d", cvVal);
+    drawTextAA(cv, kTelFont34, x0 + 42, botY + 32, buf, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 48 + measureTextAA(kTelFont34, buf), botY + 46, "cv", pal.textLabel);
+    drawSegmentedBar(cv, x0 + 42, botY + 78, leftW - 36, 22, 24, 3, 6, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
+
+    drawTextAA(cv, kTelFont13, x0 + 42, botY + 128, "TORQUE", pal.textMuted);
+    snprintf(buf, sizeof(buf), "pk %d Nm", peaks.peakTorqueNm);
+    drawTextRightAA(cv, kTelFont13, x0 + 6 + leftW, botY + 128, buf, pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d", nmVal);
+    drawTextAA(cv, kTelFont34, x0 + 42, botY + 146, buf, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, x0 + 48 + measureTextAA(kTelFont34, buf), botY + 160, "Nm", pal.textLabel);
+    drawSegmentedBar(cv, x0 + 42, botY + 192, leftW - 36, 22, 24, 3, 6, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
+
+    // Right top: Boost Radial (128 px) | Right bottom: Oil + Coolant
+    const int thH = 122;
+    const int boH = botH - thH - 12;
+    roundRect(cv, rightX, botY, rightX + rightW, botY + boH, 4, pal.card);
+    strokeRect(cv, rightX, botY, rightX + rightW, botY + boH, 1, pal.border);
+    drawRadialGauge(cv, rightX + 76, botY + boH / 2 + 4, 48, 22,
+                    (p.flags & nbt::car::kTelFlagBoostValid) != 0 ? clampInt((p.boostMbar + 600) / 18, 0, 100) : 0,
+                    pal.mLightBlue, pal.pureWhite, pal);
+    drawTextCenterAA(cv, kTelFont13, rightX + 76, botY + boH / 2 - 14, "BOOST", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagBoostValid) != 0 && p.boostMbar != (int16_t)nbt::car::kTelemetryBoostNone)
+        snprintf(buf, sizeof(buf), "%.2f", p.boostMbar / 1000.0);
+    else snprintf(buf, sizeof(buf), "--");
+    drawTextCenterAA(cv, kTelFont22, rightX + 76, botY + boH / 2 + 2, buf, pal.textPrimary);
+    drawTextAA(cv, kTelFont13, rightX + 148, botY + 26, "DME / OBD2", pal.textMuted);
+    drawTextAA(cv, kTelFont16, rightX + 148, botY + 52, "bar rel.", pal.textLabel);
+
+    const int thY = botY + boH + 12;
+    roundRect(cv, rightX, thY, rightX + rightW, thY + thH, 4, pal.card);
+    strokeRect(cv, rightX, thY, rightX + rightW, thY + thH, 1, pal.border);
+
+    drawTextAA(cv, kTelFont13, rightX + 16, thY + 12, "OLEO N20", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+        const int oilC = (int)(p.oilTempTenthsC / 10);
+        snprintf(buf, sizeof(buf), "%d*C", oilC);
+        drawTextRightAA(cv, kTelFont22, rightX + rightW - 16, thY + 6, buf, oilColor(p, pal));
+        drawThermalBar(cv, rightX + 16, thY + 38, rightW - 32, 16, 18, 3, 5, clampInt(oilC - 40, 0, 100), 100, false, pal);
+    } else {
+        drawTextRightAA(cv, kTelFont22, rightX + rightW - 16, thY + 6, "--*C", pal.textMuted);
+        drawThermalBar(cv, rightX + 16, thY + 38, rightW - 32, 16, 18, 3, 5, 0, 100, false, pal);
+    }
+
+    drawTextAA(cv, kTelFont13, rightX + 16, thY + 68, "AGUA / ARREFEC.", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+        const int coolC = (int)(p.coolantTempTenthsC / 10);
+        snprintf(buf, sizeof(buf), "%d*C", coolC);
+        drawTextRightAA(cv, kTelFont22, rightX + rightW - 16, thY + 62, buf, coolantColor(p, pal));
+        drawThermalBar(cv, rightX + 16, thY + 94, rightW - 32, 16, 18, 3, 5, clampInt(coolC - 40, 0, 90), 90, false, pal);
+    } else {
+        drawTextRightAA(cv, kTelFont22, rightX + rightW - 16, thY + 62, "--*C", pal.textMuted);
+        drawThermalBar(cv, rightX + 16, thY + 94, rightW - 32, 16, 18, 3, 5, 0, 90, false, pal);
+    }
+}
+
+// Cockpit Page 1: CHASSI & MOTOR (matches docs/assets/screen-2-chassis.png)
+void drawCockpitChassis(TelemetryCanvas& cv, int x0, int w, int colTop, int colH,
+                        const nbt::car::NbtTelemetryPacket& p, const Palette& pal) {
+    char buf[40];
+    const int cw = (w - 72) / 3;
+
+    // Col 1: Oil Pressure + Rail HPFP
+    const int c1 = x0 + 24;
+    roundRect(cv, c1, colTop, c1 + cw, colTop + colH, 4, pal.card);
+    strokeRect(cv, c1, colTop, c1 + cw, colTop + colH, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c1 + 16, colTop + 14, "PRESSAO DO OLEO", pal.textMuted);
+    const bool opOk = (p.flags & nbt::car::kTelFlagOilPressValid) != 0 && p.oilPressureKpa > 0;
+    const int opPct = opOk ? clampInt((int)(p.oilPressureKpa / 6), 0, 100) : 0;
+    drawRadialGauge(cv, c1 + cw / 2, colTop + 148, 72, 26, opPct, pal.mLightBlue, pal.pureWhite, pal);
+    if (opOk) snprintf(buf, sizeof(buf), "%.1f", p.oilPressureKpa / 100.0);
+    else snprintf(buf, sizeof(buf), "--");
+    drawTextCenterAA(cv, kTelFont34, c1 + cw / 2, colTop + 122, buf, pal.textPrimary);
+    drawTextCenterAA(cv, kTelFont13, c1 + cw / 2, colTop + 164, "bar", pal.textMuted);
+
+    drawTextAA(cv, kTelFont13, c1 + 16, colTop + 266, "RAIL HPFP (COMBUST.)", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagRailPressValid) != 0 && p.railPressureBar > 0)
+        snprintf(buf, sizeof(buf), "%u bar", (unsigned)p.railPressureBar);
+    else snprintf(buf, sizeof(buf), "-- bar");
+    drawTextRightAA(cv, kTelFont22, c1 + cw - 16, colTop + 290, buf, pal.textPrimary);
+    drawSegmentedBar(cv, c1 + 16, colTop + 324, cw - 32, 18, 20, 3, 5,
+                     (p.flags & nbt::car::kTelFlagRailPressValid) != 0 ? (int)p.railPressureBar : 0, 0, 200, pal);
+
+    // Col 2: F30 Chassis + 4 Tires
+    const int c2 = c1 + cw + 12;
+    roundRect(cv, c2, colTop, c2 + cw, colTop + colH, 4, pal.card);
+    strokeRect(cv, c2, colTop, c2 + cw, colTop + colH, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c2 + 16, colTop + 14, "CHASSI F30 / PNEUS", pal.textMuted);
+    const char* tMode = (p.flags & nbt::car::kTelFlagTpmsRdcValid) != 0 ? "RDC" :
+                        ((p.flags & nbt::car::kTelFlagRpaValid) != 0 ? "RPA" : "S/ LEIT.");
+    drawTextRightAA(cv, kTelFont13, c2 + cw - 16, colTop + 14, tMode, pal.mLightBlue);
+
+    // Simple sleek car body outline in center
+    const int bx = c2 + cw / 2;
+    roundRect(cv, bx - 28, colTop + 96, bx + 28, colTop + 286, 16, pal.bgBase);
+    strokeRect(cv, bx - 28, colTop + 96, bx + 28, colTop + 286, 2, pal.borderBlue);
+    const int wy[2] = { colTop + 114, colTop + 234 };
+    const char* wlbl[4] = { "DE", "DD", "TE", "TD" };
+    for (int i = 0; i < 4; ++i) {
+        const bool isRight = (i == 1 || i == 3);
+        const int row = i / 2;
+        const int tx = isRight ? (bx + 42) : (c2 + 16);
+        const int ty = wy[row];
+        const int tw = cw / 2 - 58;
+        roundRect(cv, tx, ty, tx + tw, ty + 66, 4, pal.bgBase);
+        strokeRect(cv, tx, ty, tx + tw, ty + 66, 1, pal.border);
+        drawTextAA(cv, kTelFont13, tx + 8, ty + 6, wlbl[i], pal.textMuted);
+        if ((p.flags & nbt::car::kTelFlagTpmsRdcValid) != 0 && p.tireKpa[i] > 0) {
+            const int psi10 = (int)nbt::car::kpaToPsiTenths(p.tireKpa[i]);
+            snprintf(buf, sizeof(buf), "%d.%d", psi10 / 10, psi10 % 10);
+            drawTextAA(cv, kTelFont22, tx + 8, ty + 24, buf, pal.textPrimary);
+            drawTextAA(cv, kTelFont13, tx + 8, ty + 48, "psi", pal.oilIdeal);
+        } else {
+            drawTextAA(cv, kTelFont22, tx + 8, ty + 24, "--", pal.textMuted);
+        }
+        // Wheel green/muted indicator pill
+        const int wx = isRight ? (bx + 30) : (bx - 36);
+        fillRect(cv, wx, ty + 14, wx + 6, ty + 52, pal.oilIdeal);
+    }
+    drawTextCenterAA(cv, kTelFont13, bx, colTop + 324, "MONITORAMENTO PASSIVO F30", pal.textMuted);
+
+    // Col 3: G-Meter 2D + Fuel + Battery
+    const int c3 = c2 + cw + 12;
+    roundRect(cv, c3, colTop, c3 + cw, colTop + colH, 4, pal.card);
+    strokeRect(cv, c3, colTop, c3 + cw, colTop + colH, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c3 + 16, colTop + 14, "G-METER NATIVO BMW", pal.textMuted);
+    drawGMeter2D(cv, c3 + 82, colTop + 124, 62, p, pal);
+    const bool gfOk = (p.flags & nbt::car::kTelFlagGForceValid) != 0 &&
+                      p.gLatMilli != (int16_t)nbt::car::kTelemetryGForceNone &&
+                      p.gLonMilli != (int16_t)nbt::car::kTelemetryGForceNone;
+    drawTextAA(cv, kTelFont13, c3 + 160, colTop + 82, "LAT", pal.textMuted);
+    if (gfOk) snprintf(buf, sizeof(buf), "%+.2f G", p.gLatMilli / 1000.0);
+    else snprintf(buf, sizeof(buf), "-- G");
+    drawTextRightAA(cv, kTelFont16, c3 + cw - 16, colTop + 98, buf, pal.textPrimary);
+    drawTextAA(cv, kTelFont13, c3 + 160, colTop + 132, "LON", pal.textMuted);
+    if (gfOk) snprintf(buf, sizeof(buf), "%+.2f G", p.gLonMilli / 1000.0);
+    else snprintf(buf, sizeof(buf), "-- G");
+    drawTextRightAA(cv, kTelFont16, c3 + cw - 16, colTop + 148, buf, pal.textPrimary);
+
+    drawTextAA(cv, kTelFont13, c3 + 16, colTop + 220, "TANQUE / AUTONOMIA", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagFuelValid) != 0)
+        snprintf(buf, sizeof(buf), "%u L / %u km", (unsigned)p.fuelLiters, (unsigned)p.rangeKm);
+    else snprintf(buf, sizeof(buf), "-- L / -- km");
+    drawTextRightAA(cv, kTelFont16, c3 + cw - 16, colTop + 216, buf, pal.textPrimary);
+    drawSegmentedBar(cv, c3 + 16, colTop + 246, cw - 32, 16, 18, 3, 5,
+                     (p.flags & nbt::car::kTelFlagFuelValid) != 0 ? (int)p.fuelLiters : 0, 0, 60, pal);
+
+    drawTextAA(cv, kTelFont13, c3 + 16, colTop + 292, "BATERIA AGM / EXT", pal.textMuted);
+    if ((p.flags & nbt::car::kTelFlagVoltageValid) != 0 && p.batteryMv > 0)
+        snprintf(buf, sizeof(buf), "%.1f V", p.batteryMv / 1000.0);
+    else snprintf(buf, sizeof(buf), "-- V");
+    drawTextAA(cv, kTelFont22, c3 + 16, colTop + 314, buf, pal.oilIdeal);
+    if ((p.flags & nbt::car::kTelFlagOutsideValid) != 0 && p.outsideTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
+        snprintf(buf, sizeof(buf), "EXT %d*C", (int)(p.outsideTempTenthsC / 10));
+        drawTextRightAA(cv, kTelFont16, c3 + cw - 16, colTop + 318, buf, pal.textLabel);
+    }
+}
+
+// Cockpit Page 2: DIAGNOSTICO & SAUDE N20 (matches docs/assets/screen-3-diagnostics.png)
+void drawCockpitDiagnostics(TelemetryCanvas& cv, int x0, int w, int colTop, int colH,
+                            const nbt::car::NbtTelemetryPacket& p,
+                            const TelemetryPeakTracker& peaks, const Palette& pal) {
+    char buf[64];
+    const int cw = (w - 72) / 3;
+    const int score = computeLiveHealthScore(p, peaks);
+    const uint32_t sCol = (score >= 85) ? pal.oilIdeal : ((score >= 60) ? pal.oilAmber : pal.oilHot);
+    const char* sLbl = (score >= 85) ? "SAUDAVEL" : ((score >= 60) ? "ATENCAO" : "CRITICO");
+
+    // Col 1: Health Score Radial + Subsystems
+    const int c1 = x0 + 24;
+    roundRect(cv, c1, colTop, c1 + cw, colTop + colH, 4, pal.card);
+    strokeRect(cv, c1, colTop, c1 + cw, colTop + colH, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c1 + 16, colTop + 14, "SAUDE DO N20", pal.textMuted);
+    drawTextRightAA(cv, kTelFont13, c1 + cw - 16, colTop + 14, "PASSIVO", pal.oilIdeal);
+
+    drawRadialGauge(cv, c1 + cw / 2, colTop + 124, 68, 28, score, sCol, pal.pureWhite, pal);
+    snprintf(buf, sizeof(buf), "%d", score);
+    drawTextCenterAA(cv, kTelFont34, c1 + cw / 2, colTop + 98, buf, sCol);
+    drawTextCenterAA(cv, kTelFont13, c1 + cw / 2, colTop + 138, sLbl, sCol);
+
+    const char* subs[4] = { "Termico N20", "Eletrica AGM", "Pneus & Chassi", "DME / Pressao" };
+    for (int i = 0; i < 4; ++i) {
+        const int ry = colTop + 216 + i * 38;
+        roundRect(cv, c1 + 14, ry, c1 + cw - 14, ry + 32, 4, pal.bgBase);
+        fillCircle(cv, c1 + 26, ry + 16, 4, sCol);
+        drawTextAA(cv, kTelFont13, c1 + 38, ry + 8, subs[i], pal.textLabel);
+        if (i == 0 && (p.flags & nbt::car::kTelFlagOilValid) != 0)
+            snprintf(buf, sizeof(buf), "%d*C", (int)(p.oilTempTenthsC / 10));
+        else if (i == 1 && (p.flags & nbt::car::kTelFlagVoltageValid) != 0)
+            snprintf(buf, sizeof(buf), "%.1fV", p.batteryMv / 1000.0);
+        else snprintf(buf, sizeof(buf), "OK");
+        drawTextRightAA(cv, kTelFont13, c1 + cw - 24, ry + 8, buf, sCol);
+    }
+
+    // Col 2: Intelligent Alerts
+    const int c2 = c1 + cw + 12;
+    roundRect(cv, c2, colTop, c2 + cw, colTop + colH, 4, pal.card);
+    strokeRect(cv, c2, colTop, c2 + cw, colTop + colH, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c2 + 16, colTop + 14, "ALERTAS INTELIGENTES", pal.textMuted);
+
+    const char* titles[4] = { "Termostatica N20", "Protecao Oleo Frio", "Bateria AGM / IBS", "Logger Local Seguro" };
+    const char* details[4] = {
+        "Faixa normal: 80-108*C agua",
+        "Evitar >3500 RPM abaixo de 75*C",
+        "Leitura passiva sem escrita",
+        "RAM -> /mnt/share/aa-logs"
+    };
+    for (int i = 0; i < 4; ++i) {
+        const int ay = colTop + 48 + i * 78;
+        roundRect(cv, c2 + 14, ay, c2 + cw - 14, ay + 66, 4, pal.bgBase);
+        fillRect(cv, c2 + 14, ay, c2 + 18, ay + 66, pal.oilIdeal);
+        drawTextAA(cv, kTelFont16, c2 + 28, ay + 12, titles[i], pal.textPrimary);
+        drawTextAA(cv, kTelFont13, c2 + 28, ay + 38, details[i], pal.textMuted);
+    }
+
+    // Col 3: Session Peaks & Stats
+    const int c3 = c2 + cw + 12;
+    roundRect(cv, c3, colTop, c3 + cw, colTop + colH, 4, pal.card);
+    strokeRect(cv, c3, colTop, c3 + cw, colTop + colH, 1, pal.border);
+    drawTextAA(cv, kTelFont13, c3 + 16, colTop + 14, "PICOS DA SESSAO", pal.textMuted);
+
+    const int py1 = colTop + 48;
+    roundRect(cv, c3 + 14, py1, c3 + cw / 2 - 4, py1 + 92, 4, pal.bgBase);
+    drawTextAA(cv, kTelFont13, c3 + 24, py1 + 10, "PICO OLEO", pal.textMuted);
+    if (peaks.hasPeakOil) snprintf(buf, sizeof(buf), "%d*C", peaks.peakOilC);
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont34, c3 + 24, py1 + 36, buf, pal.oilIdeal);
+
+    roundRect(cv, c3 + cw / 2 + 4, py1, c3 + cw - 14, py1 + 92, 4, pal.bgBase);
+    drawTextAA(cv, kTelFont13, c3 + cw / 2 + 14, py1 + 10, "PICO AGUA", pal.textMuted);
+    if (peaks.hasPeakCoolant) snprintf(buf, sizeof(buf), "%d*C", peaks.peakCoolantC);
+    else snprintf(buf, sizeof(buf), "--*C");
+    drawTextAA(cv, kTelFont34, c3 + cw / 2 + 14, py1 + 36, buf, pal.oilIdeal);
+
+    const int py2 = py1 + 106;
+    roundRect(cv, c3 + 14, py2, c3 + cw - 14, py2 + 92, 4, pal.bgBase);
+    drawTextAA(cv, kTelFont13, c3 + 24, py2 + 10, "PICO POTENCIA / TORQUE", pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d cv  /  %d Nm", peaks.peakPowerCv, peaks.peakTorqueNm);
+    drawTextAA(cv, kTelFont22, c3 + 24, py2 + 40, buf, pal.textPrimary);
+
+    const int py3 = py2 + 106;
+    roundRect(cv, c3 + 14, py3, c3 + cw - 14, py3 + 92, 4, pal.bgBase);
+    drawTextAA(cv, kTelFont13, c3 + 24, py3 + 10, "PICO RPM", pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d RPM", peaks.peakRpm);
+    drawTextAA(cv, kTelFont22, c3 + 24, py3 + 40, buf, pal.mLightBlue);
+}
+
+// Mode 4: 100% opaque Full-Screen M Performance Cockpit (1280x480 native, or 1208x480 leaving left 72px AA rail clear).
 void paintFullCockpit(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p,
-                      const TelemetryPeakTracker& peaks, bool aaActive, const Palette& pal) {
+                      const TelemetryPeakTracker& peaks, bool aaActive,
+                      uint8_t page, uint8_t phasePreview, bool readyOff, const Palette& pal) {
     const int x0 = aaActive ? 72 : 0;
     const int w = cv.w - x0;
     if (w <= 0) return;
 
+    // 100% opaque base fills entire cockpit (zero bleed-through of Waze/Spotify/iDrive!)
     fillRect(cv, x0, 0, cv.w, cv.h, pal.panel);
     if (aaActive) fillRect(cv, x0, 0, x0 + 1, cv.h, pal.border);
     drawTopStripe(cv, x0, cv.w, 0, 8, pal);
 
     // Header row
-    drawMLogoStripes(cv, x0 + 28, 22, 10, 32, 4, 8, pal);
-    drawText(cv, x0 + 82, 26, "M TELEMETRY", 3, pal.textPrimary);
-    drawDriveModeBar(cv, x0 + w / 2 - 140, 20, 280, 40, p.driveMode, pal);
-    const char* phaseLbl = "PERFORMANCE";
-    uint32_t phaseCol = pal.textMuted;
-    const TelemetryThermalPhase phase = computeThermalPhase(p);
-    if (phase == kTelPhaseWarmup) { phaseLbl = "WARMUP N20"; phaseCol = pal.oilCold; }
-    else if (phase == kTelPhaseCooldown) { phaseLbl = "COOL-DOWN"; phaseCol = pal.oilAmber; }
-    drawTextRight(cv, cv.w - 28, 32, phaseLbl, 2, phaseCol);
+    drawMLogoStripes(cv, x0 + 24, 22, 9, 28, 4, 7, pal);
+    drawTextAA(cv, kTelFont22, x0 + 70, 20, "M TELEMETRY", pal.textPrimary);
+    drawDriveModeBar(cv, x0 + 260, 18, 250, 36, p.driveMode, pal);
 
-    char buf[32];
-    const int rpmVal = (p.flags & nbt::car::kTelFlagRpmValid) != 0 ? (int)p.rpm : 0;
-    const int spdVal = (p.flags & nbt::car::kTelFlagSpeedValid) != 0 ? (int)(p.speedKmhTenths / 10) : 0;
-    const int cvVal  = (p.flags & nbt::car::kTelFlagPowerValid) != 0 ? (int)nbt::car::kwTenthsToCv(p.powerKwTenths) : 0;
-    const int nmVal  = (p.flags & nbt::car::kTelFlagTorqueValid) != 0 && p.torqueNmTenths > 0 ? (int)((p.torqueNmTenths + 5) / 10) : 0;
-
-    // Top RPM band (36 slanted segments)
-    roundRect(cv, x0 + 28, 76, cv.w - 28, 178, 4, pal.bgBase);
-    strokeRect(cv, x0 + 28, 76, cv.w - 28, 178, 1, pal.border);
-    snprintf(buf, sizeof(buf), "%d", rpmVal);
-    drawText(cv, x0 + 48, 92, buf, 5, pal.textPrimary);
-    drawText(cv, x0 + 58 + textWidth(buf, 5), 112, "RPM", 2, pal.textLabel);
-
-    const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
-        ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawText(cv, x0 + w / 2 - textWidth(gear, 5) / 2, 92, gear, 5, pal.mLightBlue);
-
-    snprintf(buf, sizeof(buf), "%d", spdVal);
-    drawTextRight(cv, cv.w - 118, 92, buf, 5, pal.textPrimary);
-    drawTextRight(cv, cv.w - 48, 112, "KM/H", 2, pal.textLabel);
-    drawSegmentedBar(cv, x0 + 48, 144, w - 96, 22, 36, 4, 7, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
-
-    // Lower columns: Left (Power + Torque), Center (G-Meter or Cooldown Ring), Right (Thermal N20)
-    const int colTop = 198;
-    const int colH = 256;
-    const int leftW = (w - 92) * 44 / 100;
-    const int midW = (w - 92) * 26 / 100;
-    const int rightW = (w - 92) - leftW - midW;
-
-    // Left column: Power + Torque
-    roundRect(cv, x0 + 28, colTop, x0 + 28 + leftW, colTop + colH, 4, pal.bgBase);
-    strokeRect(cv, x0 + 28, colTop, x0 + 28 + leftW, colTop + colH, 1, pal.border);
-    drawText(cv, x0 + 46, colTop + 18, "POTENCIA", 1, pal.textMuted);
-    snprintf(buf, sizeof(buf), "PK %d CV", peaks.peakPowerCv);
-    drawTextRight(cv, x0 + 10 + leftW, colTop + 18, buf, 1, pal.textMuted);
-    snprintf(buf, sizeof(buf), "%d", cvVal);
-    drawText(cv, x0 + 46, colTop + 36, buf, 4, pal.textPrimary);
-    drawText(cv, x0 + 54 + textWidth(buf, 4), colTop + 52, "CV", 2, pal.textLabel);
-    drawSegmentedBar(cv, x0 + 46, colTop + 80, leftW - 36, 22, 24, 3, 6, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
-
-    drawText(cv, x0 + 46, colTop + 132, "TORQUE", 1, pal.textMuted);
-    snprintf(buf, sizeof(buf), "PK %d NM", peaks.peakTorqueNm);
-    drawTextRight(cv, x0 + 10 + leftW, colTop + 132, buf, 1, pal.textMuted);
-    snprintf(buf, sizeof(buf), "%d", nmVal);
-    drawText(cv, x0 + 46, colTop + 150, buf, 4, pal.textPrimary);
-    drawText(cv, x0 + 54 + textWidth(buf, 4), colTop + 166, "NM", 2, pal.textLabel);
-    drawSegmentedBar(cv, x0 + 46, colTop + 194, leftW - 36, 22, 24, 3, 6, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
-
-    // Center column: Cooldown Ring or G-Meter 2D
-    const int mx = x0 + 46 + leftW;
-    roundRect(cv, mx, colTop, mx + midW, colTop + colH, 4, pal.bgBase);
-    strokeRect(cv, mx, colTop, mx + midW, colTop + colH, 1, pal.border);
-    if (phase == kTelPhaseCooldown) {
-        drawCooldownRing(cv, mx + midW / 2, colTop + colH / 2 - 4, 72, p.turboCooldownSec, pal);
-    } else {
-        drawGMeter2D(cv, mx + midW / 2, colTop + colH / 2 - 12, 74, p, pal);
+    // Page tabs on the right
+    const char* tabLabels[3] = { "1 PERF", "2 CHASSI", "3 DIAG" };
+    const int tabW = 92;
+    const int tabGap = 8;
+    int tx = cv.w - 24 - (3 * tabW + 2 * tabGap);
+    for (int i = 0; i < 3; ++i) {
+        const bool active = ((int)page == i);
+        roundRect(cv, tx, 20, tx + tabW, 52, 4, active ? pal.bgBase : pal.card);
+        strokeRect(cv, tx, 20, tx + tabW, 52, 1, active ? pal.mLightBlue : pal.border);
+        drawTextCenterAA(cv, kTelFont13, tx + tabW / 2, 28, tabLabels[i], active ? pal.textPrimary : pal.textMuted);
+        tx += tabW + tabGap;
     }
 
-    // Right column: Thermal N20 (Oil + Coolant + Outside)
-    const int rx = mx + 18 + midW;
-    roundRect(cv, rx, colTop, rx + rightW, colTop + colH, 4, pal.bgBase);
-    strokeRect(cv, rx, colTop, rx + rightW, colTop + colH, 1, pal.border);
-    drawText(cv, rx + 18, colTop + 18, "OLEO N20", 1, pal.textMuted);
-    drawTextRight(cv, rx + rightW - 18, colTop + 18, oilTag(p), 1, oilColor(p, pal));
-    if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
-        const int oilC = (int)(p.oilTempTenthsC / 10);
-        snprintf(buf, sizeof(buf), "%d*C", oilC);
-        drawText(cv, rx + 18, colTop + 38, buf, 4, oilColor(p, pal));
-        drawSegmentedBar(cv, rx + 18, colTop + 82, rightW - 36, 18, 18, 3, 5,
-                         clampInt(oilC - 40, 0, 100),
-                         peaks.hasPeakOil ? clampInt(peaks.peakOilC - 40, 0, 100) : 0, 100, pal);
-    } else {
-        drawText(cv, rx + 18, colTop + 38, "--*C", 4, pal.textMuted);
-        drawSegmentedBar(cv, rx + 18, colTop + 82, rightW - 36, 18, 18, 3, 5, 0, 0, 100, pal);
-    }
+    const int colTop = 68;
+    const int colH = cv.h - colTop - 16;
+    const TelemetryThermalPhase phase = computeThermalPhase(p, readyOff, phasePreview);
 
-    drawText(cv, rx + 18, colTop + 132, "AGUA N20", 1, pal.textMuted);
-    if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
-        const int coolC = (int)(p.coolantTempTenthsC / 10);
-        snprintf(buf, sizeof(buf), "%d*C", coolC);
-        drawText(cv, rx + 18, colTop + 152, buf, 4, coolantColor(p, pal));
-        drawSegmentedBar(cv, rx + 18, colTop + 196, rightW - 36, 18, 18, 3, 5,
-                         clampInt(coolC - 40, 0, 90),
-                         peaks.hasPeakCoolant ? clampInt(peaks.peakCoolantC - 40, 0, 90) : 0, 90, pal);
+    if (page == 0 && (phase == kTelPhaseCooldown || phase == kTelPhaseReadyOff)) {
+        drawCooldownView(cv, x0, w, colTop, colH, p, phase == kTelPhaseReadyOff, pal);
+    } else if (page == 0 && phase == kTelPhaseWarmup) {
+        drawWarmupView(cv, x0, w, colTop, colH, p, pal);
+    } else if (page == 1) {
+        drawCockpitChassis(cv, x0, w, colTop, colH, p, pal);
+    } else if (page == 2) {
+        drawCockpitDiagnostics(cv, x0, w, colTop, colH, p, peaks, pal);
     } else {
-        drawText(cv, rx + 18, colTop + 152, "--*C", 4, pal.textMuted);
-        drawSegmentedBar(cv, rx + 18, colTop + 196, rightW - 36, 18, 18, 3, 5, 0, 0, 90, pal);
-    }
-
-    if ((p.flags & nbt::car::kTelFlagOutsideValid) != 0 && p.outsideTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
-        snprintf(buf, sizeof(buf), "EXT %d*C", (int)(p.outsideTempTenthsC / 10));
-        drawTextRight(cv, rx + rightW - 18, colTop + 230, buf, 1, pal.textMuted);
+        drawCockpitPerformance(cv, x0, w, colTop, colH, p, peaks, pal);
     }
 }
 
@@ -770,7 +1164,10 @@ void telemetryPaint(TelemetryCanvas& cv,
                     const nbt::car::NbtTelemetryPacket& pkt,
                     const TelemetryPeakTracker& peaks,
                     uint8_t mode,
-                    bool aaActive) {
+                    bool aaActive,
+                    uint8_t page,
+                    uint8_t phasePreview,
+                    bool readyOff) {
     telemetryClear(cv);
     if (!cv.px || cv.w <= 0 || cv.h <= 0 || cv.stride < cv.w) return;
     if (mode == (uint8_t)nbt::car::kTelemetryOff ||
@@ -784,13 +1181,13 @@ void telemetryPaint(TelemetryCanvas& cv,
             paintSplitScreen(cv, pkt, peaks, pal);
             break;
         case nbt::car::kTelemetryIdriveSplit:
-            paintIdriveSplit(cv, pkt, peaks, pal);
+            paintIdriveSplit(cv, pkt, peaks, phasePreview, readyOff, pal);
             break;
         case nbt::car::kTelemetryHudPill:
-            paintHudPill(cv, pkt, pal);
+            paintHudPill(cv, pkt, peaks, phasePreview, readyOff, pal);
             break;
         case nbt::car::kTelemetryFullCockpit:
-            paintFullCockpit(cv, pkt, peaks, aaActive, pal);
+            paintFullCockpit(cv, pkt, peaks, aaActive, page, phasePreview, readyOff, pal);
             break;
         default:
             break;
