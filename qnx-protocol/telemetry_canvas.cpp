@@ -638,6 +638,20 @@ int computeLiveHealthScore(const nbt::car::NbtTelemetryPacket& p,
             p.boostMbar >= 500 && ex->lambdaMilli > 1050u) {
             score -= 20;
         }
+        if (ex->hasCylMisfire) {
+            uint32_t totalMf = 0u;
+            for (int i = 0; i < 4; ++i) totalMf += ex->cylMisfire[i];
+            if (totalMf >= 5u) score -= 25;
+            else if (totalMf > 0u) score -= 18;
+        }
+        if (ex->hasCylKnock) {
+            int worstKnock = 0;
+            for (int i = 0; i < 4; ++i) {
+                if ((int)ex->cylKnockTenthsDeg[i] < worstKnock) worstKnock = (int)ex->cylKnockTenthsDeg[i];
+            }
+            if (worstKnock <= -45) score -= 15;
+            else if (worstKnock <= -30) score -= 8;
+        }
     }
     if (peaks.hasPeakOil && peaks.peakOilC >= 128) score -= 6;
     if (peaks.hasPeakCoolant && peaks.peakCoolantC >= 118) score -= 6;
@@ -742,14 +756,21 @@ void drawWarmupView(TelemetryCanvas& cv, int x0, int w, int colTop, int colH,
     if (oilValid) snprintf(buf, sizeof(buf), "%d*C", oilC);
     else snprintf(buf, sizeof(buf), "--*C");
     drawTextAA(cv, kTelFont58, x0 + 44, colTop + 100, buf, pal.oilCold);
-    drawGreenBar(cv, x0 + 44, colTop + 178, w - 88, 24, 26, 4, 7,
-                 clampInt(oilC - 30, 0, 55), 55, false, pal);
+    if (oilC < 75) {
+        drawSegmentedBar(cv, x0 + 44, colTop + 178, w - 88, 24, 26, 4, 7,
+                         clampInt(oilC - 30, 0, 55), 0, 55, pal, true);
+    } else {
+        drawGreenBar(cv, x0 + 44, colTop + 178, w - 88, 24, 26, 4, 7,
+                     clampInt(oilC - 30, 0, 55), 55, false, pal);
+    }
     drawTextAA(cv, kTelFont12, x0 + 44, colTop + 210, "30*C", pal.textMuted);
     drawTextCenterAA(cv, kTelFont12, x0 + w / 2, colTop + 210, "55*C", pal.textMuted);
     drawTextRightAA(cv, kTelFont12, x0 + w - 44, colTop + 210, "85*C", pal.oilIdeal);
 
     drawTextAA(cv, kTelFont13, x0 + 44, colTop + 252, "PROTECAO DE GIRO (OLEO FRIO)", pal.textMuted);
-    snprintf(buf, sizeof(buf), "%d RPM", rpmVal);
+    char rbuf[24];
+    formatRpm(rpmVal, rbuf, sizeof(rbuf));
+    snprintf(buf, sizeof(buf), "%s RPM", rbuf);
     drawTextRightAA(cv, kTelFont16, x0 + w - 44, colTop + 248, buf, rpmVal > rpmLimit ? pal.oilHot : pal.textPrimary);
     drawSegmentedBar(cv, x0 + 44, colTop + 280, w - 88, 20, 26, 4, 6, rpmVal, rpmLimit, 5000, pal);
 
@@ -824,6 +845,11 @@ void paintSplitScreen(TelemetryCanvas& cv, const nbt::car::NbtTelemetryPacket& p
     formatRpm(rpmVal, buf, sizeof(buf));
     drawTextAA(cv, kTelFont20, x0 + 20, 310, buf, pal.textPrimary);
     drawTextAA(cv, kTelFont12, x0 + 20, 336, "RPM", pal.textMuted);
+    if (peaks.hasDispBoost) {
+        snprintf(buf, sizeof(buf), "%+.2f bar", peaks.dispBoostMbar / 1000.0);
+        drawTextRightAA(cv, kTelFont12, cv.w - 20, 336, buf,
+                        peaks.dispBoostMbar >= 1100 ? pal.mRed : pal.mCyanSoft);
+    }
     const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
         ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
     drawTextRightAA(cv, kTelFont20, cv.w - 20, 310, gear,
@@ -1235,36 +1261,37 @@ void drawCockpitChassis(TelemetryCanvas& cv, int x0, int w, int colTop, int colH
     const int gap = 12;
     const int cw = (w - 2 * pad - 2 * gap) / 3;
 
-    // COL 1: RAIL HPFP RADIAL + ETANOL/LAMBDA + MAF/IGNICAO + RAIL BAR
+    // COL 1: INJECAO & IGNICAO (enlarged Rail HPFP radial + Etanol/Lambda/MAF + 4-cyl Knock/Misfire monitor)
     const int c1 = x0 + pad;
     roundRectBorder(cv, c1, colTop, c1 + cw, colTop + colH, 8, 1, pal.border, pal.card);
-    drawTextAA(cv, kTelFont13, c1 + 16, colTop + 14, "RAIL HPFP (INJECAO)", pal.textLabel);
+    drawTextAA(cv, kTelFont13, c1 + 16, colTop + 14, "INJECAO & IGNICAO", pal.textLabel);
     drawTagPill(cv, c1 + cw - 14, colTop + 11, "DME / HSFZ", pal.border, pal.textMuted, pal, true);
 
     const bool railOk = (p.flags & nbt::car::kTelFlagRailPressValid) != 0 && p.railPressureBar > 0;
     const int railPct = railOk ? clampInt((int)(p.railPressureBar / 2), 0, 100) : 0;
-    const int rcx = c1 + 92;
-    const int rcy = colTop + 156;
-    drawRadialGaugeEx(cv, rcx, rcy, 62, 26, railPct, kRadialRail, 5, 12, pal);
-    drawTextCenterAA(cv, kTelFont12, rcx, rcy - 86, "100", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, rcx - 48, rcy + 58, "0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, rcx + 48, rcy + 58, "200", pal.mRed);
-    drawTextCenterAA(cv, kTelFont12, rcx, rcy - 30, "RAIL", pal.textMuted);
+    const int rcx = c1 + 104;
+    const int rcy = colTop + 148;
+    drawRadialGaugeEx(cv, rcx, rcy, 78, 26, railPct, kRadialRail, 6, 15, pal);
+    drawTextCenterAA(cv, kTelFont12, rcx, colTop + 44, "100", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, rcx - 56, colTop + 220, "0", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, rcx + 56, colTop + 220, "200", pal.mRed);
+    drawTextCenterAA(cv, kTelFont12, rcx, rcy - 40, "RAIL", pal.textMuted);
     if (railOk) snprintf(buf, sizeof(buf), "%u", (unsigned)p.railPressureBar);
     else snprintf(buf, sizeof(buf), "--");
-    drawTextCenterAA(cv, kTelFont26, rcx, rcy - 12, buf, pal.textPrimary);
-    drawTextCenterAA(cv, kTelFont12, rcx, rcy + 24, "bar", pal.textLabel);
+    drawTextCenterAA(cv, kTelFont38, rcx, rcy - 24, buf, pal.textPrimary);
+    drawTextCenterAA(cv, kTelFont13, rcx, rcy + 24, "bar", pal.textLabel);
 
-    // Right side of Col 1: Ethanol % + Lambda
-    const int erx = c1 + cw - 18;
-    drawTextRightAA(cv, kTelFont12, erx, colTop + 86, "ETANOL", pal.textMuted);
+    // Right stack of top half: Etanol %, Lambda, MAF & Ignition timing
+    const int rx0 = c1 + 204;
+    const int erx = c1 + cw - 16;
+    drawTextRightAA(cv, kTelFont12, erx, colTop + 52, "ETANOL", pal.textMuted);
     if (ex && ex->hasEthanol) snprintf(buf, sizeof(buf), "%u%%", (unsigned)ex->ethanolPct);
     else snprintf(buf, sizeof(buf), "--%%");
-    drawTextRightAA(cv, kTelFont26, erx, colTop + 104, buf, pal.oilIdeal);
+    drawTextRightAA(cv, kTelFont26, erx, colTop + 68, buf, pal.oilIdeal);
 
-    fillRect(cv, c1 + 178, colTop + 150, erx, colTop + 151, pal.border);
+    fillRect(cv, rx0, colTop + 111, erx, colTop + 112, pal.border);
 
-    drawTextRightAA(cv, kTelFont12, erx, colTop + 162, "LAMBDA", pal.textMuted);
+    drawTextRightAA(cv, kTelFont12, erx, colTop + 118, "LAMBDA", pal.textMuted);
     uint32_t lamCol = pal.textPrimary;
     if (ex && ex->hasLambda) {
         snprintf(buf, sizeof(buf), "%u.%02u",
@@ -1272,26 +1299,88 @@ void drawCockpitChassis(TelemetryCanvas& cv, int x0, int w, int colTop, int colH
         if ((p.flags & nbt::car::kTelFlagBoostValid) != 0 && p.boostMbar >= 500 && ex->lambdaMilli > 1050u)
             lamCol = pal.oilHot;
     } else snprintf(buf, sizeof(buf), "--");
-    drawTextRightAA(cv, kTelFont26, erx, colTop + 180, buf, lamCol);
+    drawTextRightAA(cv, kTelFont26, erx, colTop + 134, buf, lamCol);
 
-    // Bottom of Col 1: MAF / Timing + Rail Segmented Bar
-    fillRect(cv, c1 + 16, colTop + 266, c1 + cw - 16, colTop + 267, pal.border);
-    drawTextAA(cv, kTelFont12, c1 + 16, colTop + 278, "MAF / IGNICAO", pal.textMuted);
-    {
-        char mB[24], iB[24];
-        if (ex && ex->hasMaf) snprintf(mB, sizeof(mB), "%u.%u g/s",
-                                       (unsigned)(ex->mafTenthsGs / 10u), (unsigned)(ex->mafTenthsGs % 10u));
-        else snprintf(mB, sizeof(mB), "-- g/s");
-        if (ex && ex->hasTiming) snprintf(iB, sizeof(iB), "%+.1f*", ex->timingHalfDeg / 2.0);
-        else snprintf(iB, sizeof(iB), "--*");
-        snprintf(buf, sizeof(buf), "%s ~ %s", mB, iB);
+    fillRect(cv, rx0, colTop + 177, erx, colTop + 178, pal.border);
+
+    drawTextRightAA(cv, kTelFont12, erx, colTop + 184, "MAF ~ IGN.", pal.textMuted);
+    if (ex && ex->hasMaf) snprintf(buf, sizeof(buf), "%u.%u g/s",
+                                   (unsigned)(ex->mafTenthsGs / 10u), (unsigned)(ex->mafTenthsGs % 10u));
+    else snprintf(buf, sizeof(buf), "-- g/s");
+    drawTextRightAA(cv, kTelFont16, erx, colTop + 200, buf, pal.textPrimary);
+    if (ex && ex->hasTiming) snprintf(buf, sizeof(buf), "%+.1f*", ex->timingHalfDeg / 2.0);
+    else snprintf(buf, sizeof(buf), "--*");
+    drawTextRightAA(cv, kTelFont16, erx, colTop + 220, buf, pal.mCyanSoft);
+
+    // Bottom half: 4-Cylinder Knock Correction & Misfire Monitor (replaces duplicated Rail bar)
+    fillRect(cv, c1 + 16, colTop + 248, c1 + cw - 16, colTop + 249, pal.border);
+    const bool hasKnock = (ex && ex->hasCylKnock);
+    const bool hasMf = (ex && ex->hasCylMisfire);
+    bool cylWarn = false;
+    for (int i = 0; i < 4; ++i) {
+        if (hasMf && ex->cylMisfire[i] > 0u) cylWarn = true;
+        if (hasKnock && ex->cylKnockTenthsDeg[i] <= -30) cylWarn = true;
     }
-    drawTextRightAA(cv, kTelFont16, c1 + cw - 16, colTop + 275, buf, pal.textPrimary);
-    drawSegmentedBar(cv, c1 + 16, colTop + 312, cw - 32, 18, 20, 3, 5,
-                     railOk ? (int)p.railPressureBar : 0, 0, 200, pal);
-    drawTextAA(cv, kTelFont12, c1 + 16, colTop + 338, "0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, c1 + cw / 2, colTop + 338, "100", pal.textMuted);
-    drawTextRightAA(cv, kTelFont12, c1 + cw - 16, colTop + 338, "200 bar", pal.textMuted);
+    drawTextAA(cv, kTelFont12, c1 + 16, colTop + 258, "CILINDROS N20 ~ KNOCK / MF", pal.textMuted);
+    if (hasKnock || hasMf) {
+        drawTextRightAA(cv, kTelFont12, c1 + cw - 16, colTop + 258,
+                        cylWarn ? "VER." : "OK", cylWarn ? pal.oilHot : pal.oilIdeal);
+    } else {
+        drawTextRightAA(cv, kTelFont12, c1 + cw - 16, colTop + 258, "AGUARD.", pal.textMuted);
+    }
+
+    const int tileGap = 8;
+    const int tileW = (cw - 32 - 3 * tileGap) / 4;
+    const int tileY = colTop + 282;
+    const int tileH = 104;
+    for (int i = 0; i < 4; ++i) {
+        const int tx = c1 + 16 + i * (tileW + tileGap);
+        const int tcx = tx + tileW / 2;
+        const bool mfBad = (hasMf && ex->cylMisfire[i] > 0u);
+        const int kv = hasKnock ? (int)ex->cylKnockTenthsDeg[i] : 0;
+        const bool kRed = (hasKnock && kv <= -45);
+        const bool kAmber = (hasKnock && kv <= -30 && kv > -45);
+
+        uint32_t borderCol = pal.border;
+        uint32_t accentCol = (hasKnock || hasMf) ? pal.oilIdeal : pal.segOff;
+        if (mfBad || kRed) {
+            borderCol = pal.oilHot;
+            accentCol = pal.oilHot;
+        } else if (kAmber) {
+            borderCol = pal.oilAmber;
+            accentCol = pal.oilAmber;
+        }
+        roundRectBorder(cv, tx, tileY, tx + tileW, tileY + tileH, 6, 1, borderCol, pal.inner);
+        fillRect(cv, tx + 6, tileY + 4, tx + tileW - 6, tileY + 7, accentCol);
+
+        snprintf(buf, sizeof(buf), "C%d", i + 1);
+        drawTextCenterAA(cv, kTelFont12, tcx, tileY + 13, buf, pal.textMuted);
+
+        uint32_t kCol = pal.textMuted;
+        if (hasKnock) {
+            if (kv == 0) snprintf(buf, sizeof(buf), "0.0*");
+            else if (kv < 0) snprintf(buf, sizeof(buf), "-%d.%d*", (-kv) / 10, (-kv) % 10);
+            else snprintf(buf, sizeof(buf), "+%d.%d*", kv / 10, kv % 10);
+            if (kv <= -45) kCol = pal.oilHot;
+            else if (kv <= -30) kCol = pal.oilAmber;
+            else if (kv <= -15) kCol = pal.textPrimary;
+            else kCol = pal.oilIdeal;
+        } else {
+            snprintf(buf, sizeof(buf), "--");
+        }
+        drawTextCenterAA(cv, kTelFont20, tcx, tileY + 32, buf, kCol);
+
+        fillRect(cv, tx + 8, tileY + 67, tx + tileW - 8, tileY + 68, pal.border);
+
+        uint32_t mCol = pal.textMuted;
+        if (hasMf) {
+            snprintf(buf, sizeof(buf), "%u mf", (unsigned)ex->cylMisfire[i]);
+            mCol = (ex->cylMisfire[i] > 0u) ? pal.oilHot : pal.oilIdeal;
+        } else {
+            snprintf(buf, sizeof(buf), "-- mf");
+        }
+        drawTextCenterAA(cv, kTelFont13, tcx, tileY + 75, buf, mCol);
+    }
 
     // COL 2: CHASSI F30 ~ PNEUS (faithful contoured silhouette + wide green tires!)
     const int c2 = c1 + cw + gap;
@@ -1489,7 +1578,7 @@ void drawCockpitDiagnostics(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     drawTextAA(cv, kTelFont13, c2 + 16, colTop + 14, "ALERTAS INTELIGENTES", pal.textLabel);
 
     int alertCount = 0;
-    const char* titles[4] = { "Termostatica N20", "Protecao Oleo Frio", "Bateria AGM / Mistura", "Codigos DME (0x01)" };
+    const char* titles[4] = { "Termostatica N20", "Protecao Oleo Frio", "Bateria AGM / Mistura", "DME / Cilindros N20" };
     char d0[56], d1[56], d2[56], d3[56];
     uint32_t ac[4] = { pal.oilIdeal, pal.oilIdeal, pal.oilIdeal, pal.oilIdeal };
 
@@ -1520,14 +1609,39 @@ void drawCockpitDiagnostics(TelemetryCanvas& cv, int x0, int w, int colTop, int 
         snprintf(d2, sizeof(d2), "Leitura passiva sem escrita");
     }
 
-    if (ex && ex->hasDtc) {
-        if (ex->dtcCount > 0u || ex->milOn) {
-            snprintf(d3, sizeof(d3), "%u falha(s) ativa(s)%s", (unsigned)ex->dtcCount, ex->milOn ? " [MIL]" : "");
-            ac[3] = pal.oilHot; ++alertCount;
-        } else {
-            snprintf(d3, sizeof(d3), "0 falhas na leitura local passiva");
+    if (ex && ex->hasDtc && (ex->dtcCount > 0u || ex->milOn)) {
+        snprintf(d3, sizeof(d3), "%u falha(s) ativa(s)%s", (unsigned)ex->dtcCount, ex->milOn ? " [MIL]" : "");
+        ac[3] = pal.oilHot; ++alertCount;
+    } else {
+        int mfCyl = -1;
+        uint16_t mfMax = 0u;
+        int kCyl = -1;
+        int kWorst = 0;
+        if (ex && ex->hasCylMisfire) {
+            for (int ci = 0; ci < 4; ++ci) {
+                if (ex->cylMisfire[ci] > mfMax) { mfMax = ex->cylMisfire[ci]; mfCyl = ci; }
+            }
         }
-    } else snprintf(d3, sizeof(d3), "Aguardando DME HSFZ 0x12");
+        if (ex && ex->hasCylKnock) {
+            for (int ci = 0; ci < 4; ++ci) {
+                if ((int)ex->cylKnockTenthsDeg[ci] < kWorst) { kWorst = (int)ex->cylKnockTenthsDeg[ci]; kCyl = ci; }
+            }
+        }
+        if (mfCyl >= 0) {
+            snprintf(d3, sizeof(d3), "Misfire Cil %d (%ux) ~ conferir!", mfCyl + 1, (unsigned)mfMax);
+            ac[3] = pal.oilHot; ++alertCount;
+        } else if (kCyl >= 0 && kWorst <= -30) {
+            const int abs10 = -kWorst;
+            snprintf(d3, sizeof(d3), "Correcao Cil %d (-%d.%d*) ~ conferir!", kCyl + 1, abs10 / 10, abs10 % 10);
+            ac[3] = (kWorst <= -45) ? pal.oilHot : pal.oilAmber; ++alertCount;
+        } else if (ex && ex->hasDtc && (ex->hasCylKnock || ex->hasCylMisfire)) {
+            snprintf(d3, sizeof(d3), "0 falhas ~ 4 cilindros OK");
+        } else if (ex && ex->hasDtc) {
+            snprintf(d3, sizeof(d3), "0 falhas na leitura local passiva");
+        } else {
+            snprintf(d3, sizeof(d3), "Aguardando DME HSFZ 0x12");
+        }
+    }
 
     snprintf(buf, sizeof(buf), "%d ALERTA%s", alertCount, alertCount == 1 ? "" : "S");
     drawTagPill(cv, c2 + cw - 14, colTop + 11, buf,

@@ -200,8 +200,16 @@ int main(int argc, char** argv) {
     assert(countNonZeroRect(buf, 0, 0, 128, kH) == 0);
     assert(((buf[200 * kW + 160] >> 24) & 0xFFu) == 0xFFu); // opaque background!
     // Pages 1 (Chassi + DME extras + wide tires) and 2 (Diag + Trip Peaks) render cleanly
-    telemetryPaint(cv, boostPkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 1, 0, false, &ex);
+    telemetryPaint(cv, boostPkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 1, 0, false, &ex); // C1..C4 invalid -> '--'
     assert(countNonZeroRect(buf, 0, 0, 128, kH) == 0);
+    assert(countNonZeroRect(buf, 128, 0, kW, kH) > 400000);
+    ex.hasCylKnock = true;
+    ex.cylKnockTenthsDeg[0] = 0;
+    ex.cylKnockTenthsDeg[1] = -15;
+    ex.cylKnockTenthsDeg[2] = -35;
+    ex.cylKnockTenthsDeg[3] = 0;
+    ex.hasCylMisfire = true;
+    telemetryPaint(cv, boostPkt, peaks, (uint8_t)kTelemetryFullCockpit, true, 1, 0, false, &ex); // C1..C4 active
     assert(countNonZeroRect(buf, 128, 0, kW, kH) > 400000);
     telemetryPaint(cv, boostPkt, peaks, (uint8_t)kTelemetryFullCockpit, false, 2, 0, false, &ex);
     assert(countNonZeroRect(buf, 0, 0, 128, kH) > 10000);
@@ -276,6 +284,12 @@ int main(int argc, char** argv) {
         dex.hasMaf = true;     dex.mafTenthsGs = 185;
         dex.hasTiming = true;  dex.timingHalfDeg = 22;
         dex.hasDtc = true;     dex.dtcCount = 0; dex.milOn = false;
+        dex.hasCylKnock = true;
+        dex.cylKnockTenthsDeg[0] = 0;
+        dex.cylKnockTenthsDeg[1] = -15;
+        dex.cylKnockTenthsDeg[2] = -35;
+        dex.cylKnockTenthsDeg[3] = 0;
+        dex.hasCylMisfire = true;
 
         TelemetryPeakTracker dpeaks;
         NbtTelemetryPacket peakPkt = demo;

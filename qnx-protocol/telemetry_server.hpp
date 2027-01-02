@@ -622,8 +622,44 @@ private:
                 pendingDurMs = 4500u;
                 pendingSev = 3;
                 lastHealthToastMs_ = now;
-            } else if (extras_.hasLambda && (p.flags & kTelFlagBoostValid) != 0 &&
-                       p.boostMbar >= 500 && extras_.lambdaMilli > 1050u) {
+            }
+            if (pendingToast[0] == 0 && extras_.hasCylMisfire) {
+                int bestCyl = 0;
+                uint16_t bestMf = 0u;
+                for (int ci = 0; ci < 4; ++ci) {
+                    if (extras_.cylMisfire[ci] > bestMf) {
+                        bestMf = extras_.cylMisfire[ci];
+                        bestCyl = ci;
+                    }
+                }
+                if (bestMf > 0u) {
+                    snprintf(pendingToast, sizeof(pendingToast), "MISFIRE CILINDRO %d (%ux)  ~  CONFERIR!",
+                             bestCyl + 1, (unsigned)bestMf);
+                    pendingDurMs = 5000u;
+                    pendingSev = 3;
+                    lastHealthToastMs_ = now;
+                }
+            }
+            if (pendingToast[0] == 0 && extras_.hasCylKnock) {
+                int worstCyl = 0;
+                int worstKnock = 0;
+                for (int ci = 0; ci < 4; ++ci) {
+                    if ((int)extras_.cylKnockTenthsDeg[ci] < worstKnock) {
+                        worstKnock = (int)extras_.cylKnockTenthsDeg[ci];
+                        worstCyl = ci;
+                    }
+                }
+                if (worstKnock <= -30) {
+                    const int abs10 = -worstKnock;
+                    snprintf(pendingToast, sizeof(pendingToast), "CORRECAO CIL %d (-%d.%d*)  ~  CONFERIR!",
+                             worstCyl + 1, abs10 / 10, abs10 % 10);
+                    pendingDurMs = 4500u;
+                    pendingSev = (worstKnock <= -45) ? 3 : 2;
+                    lastHealthToastMs_ = now;
+                }
+            }
+            if (pendingToast[0] == 0 && extras_.hasLambda && (p.flags & kTelFlagBoostValid) != 0 &&
+                p.boostMbar >= 500 && extras_.lambdaMilli > 1050u) {
                 snprintf(pendingToast, sizeof(pendingToast), "MISTURA POBRE SOB BOOST (L %u.%02u)!",
                          (unsigned)(extras_.lambdaMilli / 1000u),
                          (unsigned)((extras_.lambdaMilli % 1000u) / 10u));

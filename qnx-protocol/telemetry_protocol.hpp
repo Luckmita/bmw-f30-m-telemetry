@@ -150,16 +150,26 @@ struct TelemetryExtras {
     bool     hasLambda;
     int16_t  timingHalfDeg; // OBD 0x0E: degrees * 2 (signed, e.g. +24 = +12.0 deg)
     bool     hasTiming;
-    uint8_t  dtcCount;      // OBD 0x01: byte0 & 0x7F
-    bool     milOn;         // OBD 0x01: (byte0 & 0x80) != 0
+    uint8_t  dtcCount;             // OBD 0x01: byte0 & 0x7F
+    bool     milOn;                // OBD 0x01: (byte0 & 0x80) != 0
     bool     hasDtc;
+    int16_t  cylKnockTenthsDeg[4]; // per-cylinder knock timing retard in 0.1 deg (e.g. -35 = -3.5 deg)
+    bool     hasCylKnock;
+    uint16_t cylMisfire[4];        // per-cylinder trip misfire counter
+    bool     hasCylMisfire;
 
     TelemetryExtras()
         : ethanolPct(0), hasEthanol(false),
           mafTenthsGs(0), hasMaf(false),
           lambdaMilli(0), hasLambda(false),
           timingHalfDeg(0), hasTiming(false),
-          dtcCount(0), milOn(false), hasDtc(false) {}
+          dtcCount(0), milOn(false), hasDtc(false),
+          hasCylKnock(false), hasCylMisfire(false) {
+        for (int i = 0; i < 4; ++i) {
+            cylKnockTenthsDeg[i] = 0;
+            cylMisfire[i] = 0u;
+        }
+    }
 };
 
 // Safe ARMv7 serialization helpers (avoid unaligned dereferences on raw socket buffers).
