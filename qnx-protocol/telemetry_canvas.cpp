@@ -1047,37 +1047,21 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     const int innerR = lx + leftW - 20;
     const int innerW = innerR - innerL;
 
-    // RPM giant value + RPM unit + SHIFT!/RED 6.5k badge stacked cleanly underneath
+    // RPM giant value + RPM unit on left; SHIFT! / RED 6.5k badge right-aligned
     formatRpm(rpmVal, buf, sizeof(buf));
     drawTextAA(cv, kTelFont58, innerL, colTop + 12, buf, pal.textPrimary);
     const int rpmEndX = innerL + measureTextAA(kTelFont58, buf) + 8;
-    drawTextAA(cv, kTelFont16, rpmEndX, colTop + 24, "RPM", shiftNow ? pal.pureWhite : pal.textMuted);
+    drawTextAA(cv, kTelFont16, rpmEndX, colTop + 44, "RPM", shiftNow ? pal.pureWhite : pal.textMuted);
     if (shiftNow) {
-        const int bw = 68;
-        roundRect(cv, rpmEndX, colTop + 48, rpmEndX + bw, colTop + 70, 4, pal.mRed);
-        drawTextCenterAA(cv, kTelFont13, rpmEndX + bw / 2, colTop + 50, "SHIFT!", pal.pureWhite);
+        const int bw = 86;
+        roundRect(cv, innerR - bw, colTop + 26, innerR, colTop + 56, 6, pal.mRed);
+        drawTextCenterAA(cv, kTelFont16, innerR - bw / 2, colTop + 30, "SHIFT!", pal.pureWhite);
     } else {
-        drawTagPill(cv, rpmEndX, colTop + 48, "RED 6.5k", pal.border, pal.textMuted, pal, false);
+        drawTagPill(cv, innerR, colTop + 30, "RED 6.5k", pal.border, pal.textMuted, pal, true);
     }
 
-    // Typographic Hero Gear (NO box): subtle ZF8 above, giant kTelFont58 gear, sleek 52x3 px underline
-    const int gearCx = innerR - 172;
-    const uint32_t gearAccent = (shiftNow || sportMode) ? pal.mRed : pal.mLightBlue;
-    const uint32_t gearCol = shiftNow ? pal.pureWhite : gearAccent;
-    drawTextCenterAA(cv, kTelFont12, gearCx, colTop + 7, "ZF8", shiftNow ? pal.iceWhite : pal.textMuted);
-    const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
-        ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
-    drawTextCenterAA(cv, kTelFont58, gearCx, colTop + 12, gear, gearCol);
-    roundRect(cv, gearCx - 26, colTop + 83, gearCx + 26, colTop + 86, 2, gearAccent);
-
-    // Right-aligned Speed
-    const int spdX = innerR;
-    drawTextRightAA(cv, kTelFont12, spdX, colTop + 14, "km/h", shiftNow ? pal.iceWhite : pal.textMuted);
-    snprintf(buf, sizeof(buf), "%d", spdVal);
-    drawTextRightAA(cv, kTelFont38, spdX, colTop + 32, buf, pal.textPrimary);
-
-    // 28 slanted M Tricolore RPM segments
-    drawSegmentedBar(cv, innerL, colTop + 93, innerW, 24, 28, 3, 7, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
+    // 28 slanted M Tricolore RPM segments (full width)
+    drawSegmentedBar(cv, innerL, colTop + 92, innerW, 24, 28, 3, 7, rpmVal, peaks.peakRpm, peaks.maxRpm, pal);
     for (int i = 0; i <= 6; ++i) {
         snprintf(buf, sizeof(buf), "%d", i);
         const int tx = innerL + ((innerW - 24) * i) / 7;
@@ -1085,51 +1069,76 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     }
     drawTextRightAA(cv, kTelFont12, innerR, colTop + 122, "7 x1000", pal.mRed);
 
-    // Divider 1
+    // Full-width horizontal divider below RPM section
     fillRect(cv, innerL, colTop + 146, innerR, colTop + 147, shiftNow ? pal.mRed : pal.border);
 
-    // Block 2: POWER
+    // Lower 2-column split: Power & Torque bars (left 63%) | Hero Gear + Speed (right)
+    const int barColW = (innerW * 63) / 100;
+    const int barColR = innerL + barColW;
+    const int divX = barColR + 16;
+    const int gsCx = (divX + innerR) / 2;
+
+    // Vertical divider separating bars from Hero Gear + Speed column
+    fillRect(cv, divX, colTop + 160, divX + 1, colTop + colH - 16, pal.border);
+
+    // Block 2: POWER (lower-left column)
     const int pY = colTop + 158;
     snprintf(buf, sizeof(buf), "%d", cvVal);
     drawTextAA(cv, kTelFont38, innerL, pY, buf, pal.textPrimary);
-    const int pEnd = innerL + measureTextAA(kTelFont38, buf) + 8;
+    const int pEnd = innerL + measureTextAA(kTelFont38, buf) + 6;
     drawTextAA(cv, kTelFont16, pEnd, pY + 21, "cv", pal.textLabel);
-    drawTextAA(cv, kTelFont13, pEnd + 32, pY + 24, "POTENCIA", pal.textMuted);
+    drawTextAA(cv, kTelFont12, pEnd + 26, pY + 24, "POTENCIA", pal.textMuted);
     snprintf(buf, sizeof(buf), "pk %d cv", peaks.tripPeakPowerCv);
-    drawTextRightAA(cv, kTelFont13, innerR, pY + 23, buf, pal.textMuted);
-    drawSegmentedBar(cv, innerL, pY + 58, innerW, 22, 24, 3, 6, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
-    for (int i = 0; i <= 4; ++i) {
-        const int tv = (peaks.maxPowerCv * i) / 4;
-        if (i == 4) snprintf(buf, sizeof(buf), "%d cv", tv);
-        else snprintf(buf, sizeof(buf), "%d", tv);
-        const int tx = innerL + (innerW * i) / 4;
-        if (i == 0) drawTextAA(cv, kTelFont12, tx, pY + 86, buf, pal.textMuted);
-        else if (i == 4) drawTextRightAA(cv, kTelFont12, innerR, pY + 86, buf, pal.textMuted);
-        else drawTextCenterAA(cv, kTelFont12, tx, pY + 86, buf, pal.textMuted);
-    }
+    drawTextRightAA(cv, kTelFont12, barColR, pY + 24, buf, pal.textMuted);
+    drawSegmentedBar(cv, innerL, pY + 56, barColW, 22, 16, 3, 6, cvVal, peaks.peakPowerCv, peaks.maxPowerCv, pal);
+    drawTextAA(cv, kTelFont12, innerL, pY + 84, "0", pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d", peaks.maxPowerCv / 2);
+    drawTextCenterAA(cv, kTelFont12, innerL + barColW / 2, pY + 84, buf, pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d cv", peaks.maxPowerCv);
+    drawTextRightAA(cv, kTelFont12, barColR, pY + 84, buf, pal.textMuted);
 
-    // Divider 2
-    fillRect(cv, innerL, colTop + 272, innerR, colTop + 273, pal.border);
+    // Divider between Power & Torque (lower-left column only)
+    fillRect(cv, innerL, colTop + 272, barColR, colTop + 273, pal.border);
 
-    // Block 3: TORQUE
+    // Block 3: TORQUE (lower-left column)
     const int tY = colTop + 284;
     snprintf(buf, sizeof(buf), "%d", nmVal);
     drawTextAA(cv, kTelFont38, innerL, tY, buf, pal.textPrimary);
-    const int tEnd = innerL + measureTextAA(kTelFont38, buf) + 8;
+    const int tEnd = innerL + measureTextAA(kTelFont38, buf) + 6;
     drawTextAA(cv, kTelFont16, tEnd, tY + 21, "Nm", pal.textLabel);
-    drawTextAA(cv, kTelFont13, tEnd + 38, tY + 24, "TORQUE", pal.textMuted);
+    drawTextAA(cv, kTelFont12, tEnd + 34, tY + 24, "TORQUE", pal.textMuted);
     snprintf(buf, sizeof(buf), "pk %d Nm", peaks.tripPeakTorqueNm);
-    drawTextRightAA(cv, kTelFont13, innerR, tY + 23, buf, pal.textMuted);
-    drawSegmentedBar(cv, innerL, tY + 58, innerW, 22, 24, 3, 6, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
-    for (int i = 0; i <= 4; ++i) {
-        const int tv = (peaks.maxTorqueNm * i) / 4;
-        if (i == 4) snprintf(buf, sizeof(buf), "%d Nm", tv);
-        else snprintf(buf, sizeof(buf), "%d", tv);
-        const int tx = innerL + (innerW * i) / 4;
-        if (i == 0) drawTextAA(cv, kTelFont12, tx, tY + 86, buf, pal.textMuted);
-        else if (i == 4) drawTextRightAA(cv, kTelFont12, innerR, tY + 86, buf, pal.textMuted);
-        else drawTextCenterAA(cv, kTelFont12, tx, tY + 86, buf, pal.textMuted);
-    }
+    drawTextRightAA(cv, kTelFont12, barColR, tY + 24, buf, pal.textMuted);
+    drawSegmentedBar(cv, innerL, tY + 56, barColW, 22, 16, 3, 6, nmVal, peaks.peakTorqueNm, peaks.maxTorqueNm, pal);
+    drawTextAA(cv, kTelFont12, innerL, tY + 84, "0", pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d", peaks.maxTorqueNm / 2);
+    drawTextCenterAA(cv, kTelFont12, innerL + barColW / 2, tY + 84, buf, pal.textMuted);
+    snprintf(buf, sizeof(buf), "%d Nm", peaks.maxTorqueNm);
+    drawTextRightAA(cv, kTelFont12, barColR, tY + 84, buf, pal.textMuted);
+
+    // Lower-Right Column: Typographic Hero Gear (top) + Speed (bottom)
+    const uint32_t gearAccent = (shiftNow || sportMode) ? pal.mRed : pal.mLightBlue;
+    const uint32_t gearCol = shiftNow ? pal.pureWhite : gearAccent;
+    drawTextCenterAA(cv, kTelFont12, gsCx, colTop + 162, "MARCHA ~ ZF8", pal.textMuted);
+    const char* gear = (p.flags & nbt::car::kTelFlagGearValid) != 0
+        ? nbt::car::gearLabel(p.gearCode, p.driveMode) : "--";
+    drawTextCenterAA(cv, kTelFont58, gsCx, colTop + 178, gear, gearCol);
+    roundRect(cv, gsCx - 32, colTop + 252, gsCx + 32, colTop + 255, 2, gearAccent);
+
+    // Centered divider aligned with Power/Torque divider
+    fillRect(cv, gsCx - 64, colTop + 272, gsCx + 64, colTop + 273, pal.border);
+
+    // Speed
+    drawTextCenterAA(cv, kTelFont12, gsCx, colTop + 286, "VELOCIDADE", pal.textMuted);
+    char spdBuf[16];
+    snprintf(spdBuf, sizeof(spdBuf), "%d", spdVal);
+    const int sw = measureTextAA(kTelFont38, spdBuf);
+    const int uw = measureTextAA(kTelFont16, "km/h");
+    const int sx0 = gsCx - (sw + 6 + uw) / 2;
+    drawTextAA(cv, kTelFont38, sx0, colTop + 308, spdBuf, pal.textPrimary);
+    drawTextAA(cv, kTelFont16, sx0 + sw + 6, colTop + 328, "km/h", pal.textLabel);
+    snprintf(buf, sizeof(buf), "pk %d km/h", peaks.tripPeakSpeedKmh);
+    drawTextCenterAA(cv, kTelFont12, gsCx, colTop + 368, buf, pal.textMuted);
 
     // RIGHT TOP CARD: Dual Symmetrical Radials — BOOST (left) & PRESSAO OLEO (right)
     const int boH = 228;
