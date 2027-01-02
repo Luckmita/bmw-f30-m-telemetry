@@ -1140,11 +1140,11 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     snprintf(buf, sizeof(buf), "pk %d km/h", peaks.tripPeakSpeedKmh);
     drawTextCenterAA(cv, kTelFont12, gsCx, colTop + 368, buf, pal.textMuted);
 
-    // RIGHT TOP CARD: Dual Symmetrical Radials — BOOST (left) & PRESSAO OLEO (right)
-    const int boH = 228;
+    // RIGHT TOP CARD: Dual Symmetrical Enlarged Radials — BOOST (left) & PRESSAO OLEO (right)
+    const int boH = 250;
     roundRectBorder(cv, rightX, colTop, rightX + rightW, colTop + boH, 8, 1, pal.border, pal.card);
     const int midX = rightX + rightW / 2;
-    fillRect(cv, midX, colTop + 18, midX + 1, colTop + boH - 18, pal.border);
+    fillRect(cv, midX, colTop + 16, midX + 1, colTop + boH - 16, pal.border);
 
     // Left radial: BOOST (-0.2 .. +1.6 bar)
     const bool boostValid = peaks.hasDispBoost ||
@@ -1154,35 +1154,35 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     const int boostPct = boostValid ? clampInt(((boostMb + 200) * 100) / 1800, 0, 100) : 0;
 
     const int bcx = rightX + rightW / 4;
-    const int bcy = colTop + 120;
-    drawRadialGaugeEx(cv, bcx, bcy, 74, 28, boostPct, kRadialMGrad, 5, 13, pal);
-    drawTextCenterAA(cv, kTelFont12, bcx, colTop + 18, "0.0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, bcx - 54, colTop + 194, "-0.2", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, bcx + 54, colTop + 194, "+1.6", pal.mRed);
+    const int bcy = colTop + 133;
+    drawRadialGaugeEx(cv, bcx, bcy, 90, 28, boostPct, kRadialMGrad, 6, 16, pal);
+    drawTextCenterAA(cv, kTelFont12, bcx, colTop + 11, "0.0", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, bcx - 64, colTop + 217, "-0.2", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, bcx + 64, colTop + 217, "+1.6", pal.mRed);
 
-    drawTextCenterAA(cv, kTelFont12, bcx, bcy - 34, "BOOST", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, bcx, bcy - 44, "BOOST", pal.textMuted);
     if (boostValid) snprintf(buf, sizeof(buf), "%+.2f", boostMb / 1000.0);
     else snprintf(buf, sizeof(buf), "--");
-    drawTextCenterAA(cv, kTelFont26, bcx, bcy - 14, buf, pal.textPrimary);
-    drawTextCenterAA(cv, kTelFont13, bcx, bcy + 22, "bar", pal.textLabel);
+    drawTextCenterAA(cv, kTelFont38, bcx, bcy - 26, buf, pal.textPrimary);
+    drawTextCenterAA(cv, kTelFont13, bcx, bcy + 26, "bar", pal.textLabel);
 
     // Right radial: OIL PRESSURE (0 .. 6.0 bar; shows "--" honestly when invalid)
     const bool oilPressValid = ((p.flags & nbt::car::kTelFlagOilPressValid) != 0 && p.oilPressureKpa > 0u);
     const int oilPressPct = oilPressValid ? clampInt(((int)p.oilPressureKpa * 100) / 600, 0, 100) : 0;
     const int ocx = rightX + (rightW * 3) / 4;
-    const int ocy = colTop + 120;
-    drawRadialGaugeEx(cv, ocx, ocy, 74, 28, oilPressPct, kRadialRail, 5, 13, pal);
-    drawTextCenterAA(cv, kTelFont12, ocx, colTop + 18, "3.0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, ocx - 54, colTop + 194, "0", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, ocx + 54, colTop + 194, "6.0", pal.mRed);
+    const int ocy = colTop + 133;
+    drawRadialGaugeEx(cv, ocx, ocy, 90, 28, oilPressPct, kRadialRail, 6, 16, pal);
+    drawTextCenterAA(cv, kTelFont12, ocx, colTop + 11, "3.0", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, ocx - 64, colTop + 217, "0", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, ocx + 64, colTop + 217, "6.0", pal.mRed);
 
-    drawTextCenterAA(cv, kTelFont12, ocx, ocy - 34, "OLEO", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, ocx, ocy - 44, "OLEO", pal.textMuted);
     if (oilPressValid) snprintf(buf, sizeof(buf), "%.1f", p.oilPressureKpa / 100.0);
     else snprintf(buf, sizeof(buf), "--");
-    drawTextCenterAA(cv, kTelFont26, ocx, ocy - 14, buf, oilPressValid ? pal.textPrimary : pal.textMuted);
-    drawTextCenterAA(cv, kTelFont13, ocx, ocy + 22, "bar", pal.textLabel);
+    drawTextCenterAA(cv, kTelFont38, ocx, ocy - 26, buf, oilPressValid ? pal.textPrimary : pal.textMuted);
+    drawTextCenterAA(cv, kTelFont13, ocx, ocy + 26, "bar", pal.textLabel);
 
-    // RIGHT BOTTOM CARD: OLEO N20 & AGUA / ARREFEC. (green segmented bars matching screen-1-performance.png)
+    // RIGHT BOTTOM CARD: Compacted OLEO N20 & AGUA / ARREFEC. (140 px, 70 px per row)
     const int thY = colTop + boH + gap;
     const int thH = colH - boH - gap;
     roundRectBorder(cv, rightX, thY, rightX + rightW, thY + thH, 8, 1, pal.border, pal.card);
@@ -1192,37 +1192,37 @@ void drawCockpitPerformance(TelemetryCanvas& cv, int x0, int w, int colTop, int 
     const int thW = thR - thL;
 
     // Oil row
-    drawTextAA(cv, kTelFont13, thL, thY + 12, "OLEO N20", pal.textMuted);
+    drawTextAA(cv, kTelFont13, thL, thY + 10, "OLEO N20", pal.textMuted);
     if ((p.flags & nbt::car::kTelFlagOilValid) != 0 && p.oilTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
         const int oilC = (int)(p.oilTempTenthsC / 10);
         snprintf(buf, sizeof(buf), "%d*C", oilC);
-        drawTextRightAA(cv, kTelFont26, thR, thY + 5, buf, oilColor(p, pal));
-        drawGreenBar(cv, thL, thY + 40, thW, 14, 20, 3, 5, clampInt(oilC - 50, 0, 80), 80, true, pal);
+        drawTextRightAA(cv, kTelFont20, thR, thY + 4, buf, oilColor(p, pal));
+        drawGreenBar(cv, thL, thY + 35, thW, 11, 20, 3, 5, clampInt(oilC - 50, 0, 80), 80, true, pal);
     } else {
-        drawTextRightAA(cv, kTelFont26, thR, thY + 5, "--*C", pal.textMuted);
-        drawGreenBar(cv, thL, thY + 40, thW, 14, 20, 3, 5, 0, 80, true, pal);
+        drawTextRightAA(cv, kTelFont20, thR, thY + 4, "--*C", pal.textMuted);
+        drawGreenBar(cv, thL, thY + 35, thW, 11, 20, 3, 5, 0, 80, true, pal);
     }
-    drawTextAA(cv, kTelFont12, thL, thY + 58, "50*", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, thL + thW / 2, thY + 58, "95*", pal.textMuted);
-    drawTextRightAA(cv, kTelFont12, thR, thY + 58, "130*C", pal.mRed);
+    drawTextAA(cv, kTelFont12, thL, thY + 50, "50*", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, thL + thW / 2, thY + 50, "95*", pal.textMuted);
+    drawTextRightAA(cv, kTelFont12, thR, thY + 50, "130*C", pal.mRed);
 
-    fillRect(cv, thL, thY + 79, thR, thY + 80, pal.border);
+    fillRect(cv, thL, thY + 69, thR, thY + 70, pal.border);
 
     // Coolant row
-    const int cwY = thY + 85;
+    const int cwY = thY + 70;
     drawTextAA(cv, kTelFont13, thL, cwY + 10, "AGUA / ARREFEC.", pal.textMuted);
     if ((p.flags & nbt::car::kTelFlagCoolantValid) != 0 && p.coolantTempTenthsC != (int16_t)nbt::car::kTelemetryTempNone) {
         const int coolC = (int)(p.coolantTempTenthsC / 10);
         snprintf(buf, sizeof(buf), "%d*C", coolC);
-        drawTextRightAA(cv, kTelFont26, thR, cwY + 2, buf, coolantColor(p, pal));
-        drawGreenBar(cv, thL, cwY + 38, thW, 14, 20, 3, 5, clampInt(coolC - 50, 0, 70), 70, true, pal);
+        drawTextRightAA(cv, kTelFont20, thR, cwY + 4, buf, coolantColor(p, pal));
+        drawGreenBar(cv, thL, cwY + 35, thW, 11, 20, 3, 5, clampInt(coolC - 50, 0, 70), 70, true, pal);
     } else {
-        drawTextRightAA(cv, kTelFont26, thR, cwY + 2, "--*C", pal.textMuted);
-        drawGreenBar(cv, thL, cwY + 38, thW, 14, 20, 3, 5, 0, 70, true, pal);
+        drawTextRightAA(cv, kTelFont20, thR, cwY + 4, "--*C", pal.textMuted);
+        drawGreenBar(cv, thL, cwY + 35, thW, 11, 20, 3, 5, 0, 70, true, pal);
     }
-    drawTextAA(cv, kTelFont12, thL, cwY + 56, "50*", pal.textMuted);
-    drawTextCenterAA(cv, kTelFont12, thL + thW / 2, cwY + 56, "90*", pal.textMuted);
-    drawTextRightAA(cv, kTelFont12, thR, cwY + 56, "120*C", pal.mRed);
+    drawTextAA(cv, kTelFont12, thL, cwY + 50, "50*", pal.textMuted);
+    drawTextCenterAA(cv, kTelFont12, thL + thW / 2, cwY + 50, "90*", pal.textMuted);
+    drawTextRightAA(cv, kTelFont12, thR, cwY + 50, "120*C", pal.mRed);
 }
 
 // Cockpit Page 1: CHASSI & MOTOR (faithful reproduction of docs/assets/screen-2-chassis.png)
